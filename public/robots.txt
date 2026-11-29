@@ -5,4 +5,26 @@ Disallow: /mypage.html
 Disallow: /exchange.html
 Allow: /
 
+# AI training and bulk data-collection crawlers are not permitted (Terms of Service, sections 3 and 4: https://koaus.com.au/terms.html).
+# Search engines (Googlebot, Bingbot, Applebot) and user-triggered or AI-search fetchers (OAI-SearchBot, ChatGPT-User,
+# Claude-SearchBot, Claude-User, PerplexityBot) are NOT blocked. Link-preview fetchers (facebookexternalhit, kakaotalk-scrap) are NOT blocked.
+# Google-Extended and Applebot-Extended are opt-out tokens for AI training only; they do not affect search results.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: Amazonbot
+User-agent: meta-externalagent
+User-agent: FacebookBot
+User-agent: cohere-ai
+User-agent: Diffbot
+User-agent: Omgilibot
+User-agent: webzio
+User-agent: ImagesiftBot
+User-agent: ICC-Crawler
+Disallow: /
+
 Sitemap: https://koaus.com.au/sitemap.xml

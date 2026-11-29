@@ -37,6 +37,9 @@
 //               관리자는 표 없이. 쉐어 · 렌트 · 구인 글 create 케이스에는 맨 아래에서 '방금 끊은 표' 모킹을 기본으로 얹는다(_noTicket 케이스 제외).
 //            ⑫ 글의 올린 시각 (2026-11-28d) — 글 create 의 createdAt 은 서버 시각(request.time)이어야 한다(validBaseCreate — 쉐어 · 렌트 · 구인 ·
 //               중고차 · daily 공통). 앞선 시각 · 지난 시각 · 수 · 빈 값은 거부, 관리자도 같다. 위 ①~⑪ 의 글 create '허용' 케이스는 모두 createdAt 이 요청 시각과 같다.
+//            ⑬ 탈퇴 정리 (2026-11-29a) — 규칙은 그대로다. 탈퇴(계정 삭제)할 때 화면(security.html)이 보내는 요청 그대로를 둔다:
+//               프로필 다섯 문서 삭제(없는 문서 포함) · 글 내리기(status deleted) · 정확한 주소 문서 읽기/삭제(있는 것만) ·
+//               실패 기록(deletion_errors — 주소 없이) · 내 글 조회(limit 20). 약관의 "탈퇴할 때 올린 글은 내리고 프로필은 지웁니다"가 실제로 되는지 본다.
 //  · 주의:   App Check Enforce 계층 차단은 본 스위트로 못 잡는다 — 콘솔 작업(K4류)
 //            후엔 운영 도메인에서 공개 페이지 1회 열람 확인 병행할 것.
 // ════════════════════════════════════════════════════════════════════
@@ -1893,6 +1896,88 @@ const cases = [
   mk({ label: '관리자: 쉐어 글 만들기 · createdAt 이 30일 뒤 → 거부 (11-28d)', expectation: 'DENY',
        path: 'accom_posts/newdoc1', method: 'create', uid: 'testuser123', admin: true, userDocStatus: 'active',
        data: upd(accomData, { createdAt: '2026-07-10T00:00:00Z' }) }),
+
+  // ⑬ 11-29a(약관 묶음 — 사용자 결정 11-26 "탈퇴할 때 글은 내리고 프로필은 지웁니다"): 탈퇴 정리. 규칙은 바꾸지 않았다 —
+  //   security.html 의 _cleanupBeforeDelete 가 보내는 요청 그대로가 지금 규칙에서 되는지(그리고 남의 것은 안 되는지) 감시한다.
+  //   규칙을 고쳐 여기가 깨지면 탈퇴한 회원의 글 · 프로필이 남는다 = 개인정보처리방침 9조 · 계정 삭제 안내와 어긋난다.
+  //   ㉮ 프로필 다섯 문서 — 집 구해요 · 일 구해요(공개 · 비공개)와 닉네임 카드. 없는 문서의 삭제 요청도 통과해야 한다(화면은 있는지 보지 않고 다섯 개를 다 보낸다).
+  ...['seeker_profiles', 'seeker_private', 'job_profiles', 'job_private', 'profiles'].flatMap(coll => [
+    mk({ label: `탈퇴 정리: ${coll} 내 문서 삭제 → 허용 (11-29a)`, expectation: 'ALLOW',
+         path: `${coll}/testuser123`, method: 'delete', uid: 'testuser123', resourceData: { updatedAt: T0 } }),
+    mk({ label: `탈퇴 정리: ${coll} 내 문서가 없어도 삭제 요청은 통과 → 허용 (11-29a)`, expectation: 'ALLOW',
+         path: `${coll}/testuser123`, method: 'delete', uid: 'testuser123' }),
+    mk({ label: `탈퇴 정리: ${coll} 남의 문서 삭제 → 거부 (11-29a)`, expectation: 'DENY',
+         path: `${coll}/testuser123`, method: 'delete', uid: 'attacker999', resourceData: { updatedAt: T0 } }),
+  ]),
+  //   ㉯ 글 내리기(status deleted · deletedAt = 서버 시각) — 쉐어 · 렌트 · 구인 · daily 의 기본 경우는 위 ⑨ 에 있다. 여기는 중고차 · 업체 글과, 글의 상태가 달랐던 경우.
+  mk({ label: '탈퇴 정리: 중고차 글 내리기 → 허용 (11-29a)', expectation: 'ALLOW',
+       path: 'auto_posts/postC1', method: 'update', uid: 'testuser123',
+       data: upd(autoDoc, { status: 'deleted', deletedAt: T0 }), resourceData: autoDoc }),
+  mk({ label: '탈퇴 정리: 거래 완료한 중고차 글 내리기 → 허용 (11-29a)', expectation: 'ALLOW',
+       path: 'auto_posts/postC1', method: 'update', uid: 'testuser123',
+       data: upd(autoDoc, { status: 'deleted', completedAt: '2026-06-09T05:00:00Z', deletedAt: T0 }),
+       resourceData: upd(autoDoc, { status: 'completed', completedAt: '2026-06-09T05:00:00Z' }) }),
+  mk({ label: '탈퇴 정리: 업체 글(services · 승인 대기) 내리기 → 허용 (11-29a)', expectation: 'ALLOW',
+       path: 'services/svc1', method: 'update', uid: 'testuser123',
+       data: { uid: 'testuser123', category: 'trades', title: '업체 글', contact: '0412345678', status: 'deleted', deletedAt: T0 },
+       resourceData: { uid: 'testuser123', category: 'trades', title: '업체 글', contact: '0412345678', status: 'pending' } }),
+  mk({ label: '탈퇴 정리: 마감한 구인 글 내리기 → 허용 (11-29a)', expectation: 'ALLOW',
+       path: 'jobs_posts/postJ1', method: 'update', uid: 'testuser123',
+       data: upd(jobsDoc, { status: 'deleted', deletedAt: T0 }), resourceData: upd(jobsDoc, { status: 'closed' }) }),
+  mk({ label: '탈퇴 정리: 스스로 숨겨 둔 쉐어 글 내리기 → 허용 (11-29a)', expectation: 'ALLOW',
+       path: 'accom_posts/postA1', method: 'update', uid: 'testuser123',
+       data: upd(accomDoc, { status: 'deleted', isHidden: true, hiddenAt: '2026-06-09T05:00:00Z', deletedAt: T0 }),
+       resourceData: upd(accomDoc, { status: 'hidden', isHidden: true, hiddenAt: '2026-06-09T05:00:00Z' }) }),
+  mk({ label: '탈퇴 정리: 운영자가 가린 글(hiddenBy admin)은 글 주인이 내릴 수 없다 → 거부 (화면은 실패 기록에 남긴다, 11-29a)', expectation: 'DENY',
+       path: 'accom_posts/postA1', method: 'update', uid: 'testuser123',
+       data: upd(accomDoc, { status: 'deleted', isHidden: true, hiddenBy: 'admin', deletedAt: T0 }),
+       resourceData: upd(accomDoc, { status: 'hidden', isHidden: true, hiddenBy: 'admin' }) }),
+  mk({ label: '탈퇴 정리: 남의 중고차 글 내리기 → 거부 (11-29a)', expectation: 'DENY',
+       path: 'auto_posts/postC1', method: 'update', uid: 'attacker999',
+       data: upd(autoDoc, { status: 'deleted', deletedAt: T0 }), resourceData: autoDoc }),
+  //   ㉰ 정확한 주소 문서(private_data/location) — 있는 것만 읽고 지운다. 없는 문서는 읽기부터 거부되므로 화면이 삭제를 보내지 않는다.
+  ...['accom_posts', 'rent_posts', 'auto_posts', 'daily_posts'].flatMap(coll => [
+    mk({ label: `탈퇴 정리: ${coll} 내 글의 정확한 주소 문서 읽기 → 허용 (11-29a)`, expectation: 'ALLOW',
+         path: `${coll}/postX1/private_data/location`, method: 'get', uid: 'testuser123',
+         resourceData: { ownerUid: 'testuser123', exactAddress: '1 Test St, Sunnybank QLD 4109', exactLat: -27.58, exactLng: 153.06 } }),
+    mk({ label: `탈퇴 정리: ${coll} 내 글의 정확한 주소 문서 삭제 → 허용 (11-29a)`, expectation: 'ALLOW',
+         path: `${coll}/postX1/private_data/location`, method: 'delete', uid: 'testuser123',
+         resourceData: { ownerUid: 'testuser123', exactAddress: '1 Test St, Sunnybank QLD 4109', exactLat: -27.58, exactLng: 153.06 } }),
+  ]),
+  mk({ label: '탈퇴 정리: 주소 문서가 없으면 읽기가 거부된다 → 거부 (화면은 "지울 것 없음"으로 본다, 11-29a)', expectation: 'DENY',
+       path: 'accom_posts/postX1/private_data/location', method: 'get', uid: 'testuser123' }),
+  mk({ label: '탈퇴 정리: 주소 문서가 없는데 삭제를 보내면 거부 → 거부 (그래서 화면이 먼저 읽어 본다, 11-29a)', expectation: 'DENY',
+       path: 'accom_posts/postX1/private_data/location', method: 'delete', uid: 'testuser123' }),
+  mk({ label: '탈퇴 정리: 구인 글에는 주소 문서 규칙이 없다 — 읽기 거부 → 거부 (11-29a)', expectation: 'DENY',
+       path: 'jobs_posts/postJ1/private_data/location', method: 'get', uid: 'testuser123',
+       resourceData: { ownerUid: 'testuser123', exactAddress: '1 Test St', exactLat: -27.58, exactLng: 153.06 } }),
+  mk({ label: '탈퇴 정리: 업체 글(services)에도 주소 문서 규칙이 없다 — 읽기 거부 → 거부 (11-29a)', expectation: 'DENY',
+       path: 'services/svc1/private_data/location', method: 'get', uid: 'testuser123',
+       resourceData: { ownerUid: 'testuser123', exactAddress: '1 Test St', exactLat: -27.58, exactLng: 153.06 } }),
+  mk({ label: '탈퇴 정리: 남의 글의 주소 문서 삭제 → 거부 (11-29a)', expectation: 'DENY',
+       path: 'accom_posts/postX1/private_data/location', method: 'delete', uid: 'attacker999',
+       resourceData: { ownerUid: 'testuser123', exactAddress: '1 Test St', exactLat: -27.58, exactLng: 153.06 } }),
+  //   ㉱ 실패 기록(deletion_errors) — 주소는 적지 않는다(11-29a: koaus-rbac.js 의 글 삭제 실패 기록도 주소를 적지 않게 했다)
+  mk({ label: '탈퇴 정리: 실패 기록 남기기 — 글(주소 없이) → 허용 (11-29a)', expectation: 'ALLOW',
+       path: 'deletion_errors/log1', method: 'create', uid: 'testuser123',
+       data: { board: 'accom_posts', docId: 'postA1', uid: 'testuser123', failed: ['parent'], errorMsg: 'account-delete: permission-denied', createdAt: T0 } }),
+  mk({ label: '탈퇴 정리: 실패 기록 남기기 — 프로필(docId = 내 uid) → 허용 (11-29a)', expectation: 'ALLOW',
+       path: 'deletion_errors/log2', method: 'create', uid: 'testuser123',
+       data: { board: 'seeker_private', docId: 'testuser123', uid: 'testuser123', failed: ['profile'], errorMsg: 'account-delete: unavailable', createdAt: T0 } }),
+  mk({ label: '탈퇴 정리: 실패 기록을 남의 uid 로 → 거부 (11-29a)', expectation: 'DENY',
+       path: 'deletion_errors/log3', method: 'create', uid: 'testuser123',
+       data: { board: 'accom_posts', docId: 'postA1', uid: 'owner456xyz', failed: ['parent'], errorMsg: 'account-delete: x', createdAt: T0 } }),
+  mk({ label: '탈퇴 정리: 실패 기록은 일반 회원이 읽을 수 없다 → 거부 (11-29a)', expectation: 'DENY',
+       path: 'deletion_errors/log1', method: 'get', uid: 'testuser123',
+       resourceData: { board: 'accom_posts', docId: 'postA1', uid: 'testuser123', failed: ['parent'], errorMsg: 'account-delete: x' } }),
+  //   ㉲ 내 글 조회 — where(작성자 칸, '==', 내 uid) + limit(20). 여섯 게시판(마이페이지 '내가 쓴 글'의 다섯 + daily)
+  ...['accom_posts', 'rent_posts', 'jobs_posts', 'auto_posts', 'daily_posts', 'services'].map(coll =>
+    mk({ label: `탈퇴 정리: ${coll} 내 글 조회(limit 20) → 허용 (11-29a)`, expectation: 'ALLOW',
+         path: `${coll}/postX1`, method: 'list', uid: 'testuser123', query: { limit: 20 },
+         resourceData: { uid: 'testuser123', status: 'approved', title: 't' } })),
+  mk({ label: '탈퇴 정리: 쉐어 글 조회 limit 21 → 거부 (목록은 20건까지 — 화면이 20건씩 나눠 읽는 까닭, 11-29a)', expectation: 'DENY',
+       path: 'accom_posts/postX1', method: 'list', uid: 'testuser123', query: { limit: 21 },
+       resourceData: { uid: 'testuser123', status: 'approved', title: 't' } }),
 ];
 
 // ── 기본 functionMocks 주입 ──

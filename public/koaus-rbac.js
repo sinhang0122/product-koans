@@ -144,7 +144,7 @@ async function _purgePrivateDataFirst(collection, docId, result) {
     return;   // get 거부(룰 미정의 보드) 또는 미존재 → private_data 없음으로 간주, 삭제 시도 안 함
   }
   if (!snap || !snap.exists()) return;   // 서브독 없음 → 정리할 것 없음
-  if (result) result.exactAddress = (snap.data() || {}).exactAddress || null;
+  // 11-29a: 정확한 주소는 실패 기록에 옮겨 적지 않는다(개인정보처리방침 9조 — 삭제하는 즉시 지운다). 기록의 board · docId 로 남은 문서를 찾을 수 있다.
   try {
     await deleteDoc(doc(db, collection, docId, 'private_data', 'location'));
   } catch (e) {
@@ -173,7 +173,7 @@ async function _logDeletionError(collectionName, docId, result, user) {
       failed:   Array.isArray(result.failed) ? result.failed : [],
       errorMsg: String(result.err || '').slice(0, 500),
       remainingImageUrls: Array.isArray(result.remainingImageUrls) ? result.remainingImageUrls.slice(0, 8) : [],
-      exactAddress: result.exactAddress ? String(result.exactAddress).slice(0, 500) : null,
+      exactAddress: null,   // 11-29a: 주소는 적지 않는다(위 주석)
       createdAt: serverTimestamp(),
     });
   } catch (e) {

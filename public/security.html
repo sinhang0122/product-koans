@@ -400,7 +400,7 @@
       <div class="mypage-account-row" id="mpDeleteRow" style="border-top:2px solid var(--red,#dc2626);margin-top:14px;padding-top:14px;">
         <div class="mypage-account-row-info">
           <div class="mypage-account-row-label" style="color:var(--red,#dc2626);">계정 삭제 · Delete Account</div>
-          <div class="mypage-account-row-desc">탈퇴 시 프로필과 서비스 접근 권한이 영구히 제거됩니다. 신중히 결정해 주세요.</div>
+          <div class="mypage-account-row-desc">탈퇴 시 프로필과 서비스 접근 권한이 영구히 제거되고, 올린 글은 모두 내려갑니다. 신중히 결정해 주세요.</div>
         </div>
         <button class="mypage-photo-btn" id="mpDeleteBtn" type="button"
                 style="border:1.5px solid var(--red,#dc2626);color:var(--red,#dc2626);font-weight:800;">계정 삭제</button>
@@ -429,8 +429,8 @@
         <button class="report-close" id="deleteAcctCancel" type="button" aria-label="닫기 / Cancel">✕</button>
       </div>
       <div class="tos-body">
-        <p><strong>Warning:</strong> Deleting your account will permanently remove your profile and access. However, in accordance with our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, your essential account details may be securely held in an encrypted format for 6 months to prevent misuse and comply with legal obligations.</p>
-        <p><strong>경고:</strong> 계정을 삭제하면 프로필과 서비스 접근 권한이 영구히 제거됩니다. 다만, <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>에 따라 부정이용 방지 및 법적 의무 이행을 위해 주요 계정 정보는 6개월간 암호화되어 안전하게 보관된 후 파기됩니다.</p>
+        <p><strong>Warning:</strong> Deleting your account will permanently remove your profile and access, and all your posts will be taken down. However, in accordance with our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, your essential account details may be securely held in an encrypted format for 6 months to prevent misuse and comply with legal obligations.</p>
+        <p><strong>경고:</strong> 계정을 삭제하면 프로필과 서비스 접근 권한이 영구히 제거되고, 올린 글은 모두 내려갑니다. 다만, <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>에 따라 부정이용 방지 및 법적 의무 이행을 위해 주요 계정 정보는 6개월간 암호화되어 안전하게 보관된 후 파기됩니다.</p>
       </div>
       <div class="report-actions" style="display:flex;gap:8px;">
         <button class="filter-apply-btn" id="deleteAcctConfirm" type="button"
@@ -484,7 +484,7 @@
     import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js';
     import { getAuth, onAuthStateChanged, signOut, deleteUser, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
     import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app-check.js';
-    import { getFirestore, doc, runTransaction } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+    import { getFirestore, doc, runTransaction, collection, query, where, limit, startAfter, getDocs, getDoc, addDoc, deleteDoc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 
     const firebaseConfig = {
       apiKey:            'AIzaSyCamqnt0bNUD9uz1N5BbCuQjSkWLSpPqlU',
@@ -579,6 +579,81 @@
       if (e.key === 'Escape' && _delOv && _delOv.classList.contains('open')) closeDeleteAcctModal();
     });
 
+    // ── 11-29a: 탈퇴할 때 프로필은 지우고 올린 글은 내린다 ──
+    //   개인정보처리방침 9조 · 계정 삭제 안내에 적은 그대로다("올린 글은 내리고 프로필은 지웁니다").
+    //   로그인 계정을 지우기 전에 한다 — 지운 뒤에는 규칙이 본인으로 봐 주지 않는다. 하나가 실패해도 탈퇴는 계속한다.
+    //   ① 프로필 다섯 문서 — 집 구해요 · 일 구해요(공개 · 비공개)와 채팅에 보이는 닉네임 카드(profiles).
+    //      규칙이 본인 삭제를 허용하고(resource 를 보지 않아) 없는 문서의 삭제도 통과한다.
+    //   ② 올린 글 — 마이페이지 '내가 쓴 글'과 같은 조회(작성자 칸 세 가지, 한 번에 20건 = 규칙 limitedList)에 일상 게시판(daily_posts)을 더했다.
+    //      내리는 순서는 글 삭제(koaus-rbac.js selfDelete)와 같다: 정확한 주소 문서를 먼저 지우고 → status 'deleted'. 본문 · 사진은 6개월 보관(9조 2번).
+    //      다만 여기서는 주소 문서를 못 지워도 글은 내린다 — 계정이 없어진 뒤에 글이 계속 보이는 쪽이 더 나쁘다.
+    //      운영자가 가린 글(hiddenBy 'admin')은 규칙이 글 주인의 상태 변경을 막아 내려가지 않는다(이미 안 보이는 글이다) → ③ 에 남는다.
+    //   ③ 실패한 것은 deletion_errors 에 남긴다(주소는 적지 않는다). errorMsg 가 'account-delete' 로 시작한다 — 운영자가 Firebase 콘솔에서 보고 정리한다.
+    //   영상 등록(videos) · 채팅 · 신고 기록은 여기서 건드리지 않는다(채팅 · 신고는 9조의 보관 기간을 따른다).
+    const _CLEAN_PROFILE_COLS = ['seeker_profiles', 'seeker_private', 'job_profiles', 'job_private', 'profiles'];
+    const _CLEAN_POST_COLS    = ['accom_posts', 'rent_posts', 'jobs_posts', 'auto_posts', 'daily_posts', 'services'];
+    async function _logCleanupFail(uid, board, docId, failed, e) {
+      try {
+        await addDoc(collection(db, 'deletion_errors'), {
+          board: String(board).slice(0, 30), docId: String(docId).slice(0, 100), uid: String(uid), failed,
+          errorMsg: ('account-delete: ' + ((e && (e.code || e.message)) || 'unknown')).slice(0, 500),
+          createdAt: serverTimestamp(),
+        });
+      } catch (_) {}
+    }
+    async function _takeDownPost(uid, col, id, res) {
+      const failed = []; let err = null;
+      try {
+        const loc = doc(db, col, id, 'private_data', 'location');
+        let has = false;
+        try { has = (await getDoc(loc)).exists(); } catch (_) {}   // 주소 문서가 없거나 그 게시판에 규칙이 없으면 읽기가 거부된다 = 지울 것이 없다
+        if (has) await deleteDoc(loc);
+      } catch (e) { failed.push('private_data'); err = e; }
+      try { await updateDoc(doc(db, col, id), { status: 'deleted', deletedAt: serverTimestamp() }); res.posts++; }
+      catch (e) { failed.push('parent'); err = err || e; }
+      if (failed.length) {
+        res.failed++;
+        console.warn('[security] 글 내리기 실패', col, id, failed, err && err.code);
+        await _logCleanupFail(uid, col, id, failed, err);
+      }
+    }
+    async function _cleanupBeforeDelete(uid) {
+      const res = { profiles: 0, posts: 0, failed: 0 };
+      await Promise.all(_CLEAN_PROFILE_COLS.map(async col => {
+        try { await deleteDoc(doc(db, col, uid)); res.profiles++; }
+        catch (e) {
+          res.failed++;
+          console.warn('[security] 프로필 삭제 실패', col, e && e.code);
+          await _logCleanupFail(uid, col, uid, ['profile'], e);
+        }
+      }));
+      const seen = new Set();
+      await Promise.all(_CLEAN_POST_COLS.map(async col => {
+        for (const f of ['uid', 'authorId', 'authorUid']) {
+          let last = null;
+          for (let page = 0; page < 10; page++) {            // 20건 × 10쪽 = 칸마다 200건까지
+            let snap;
+            try {
+              snap = await getDocs(last ? query(collection(db, col), where(f, '==', uid), startAfter(last), limit(20))
+                                        : query(collection(db, col), where(f, '==', uid), limit(20)));
+            } catch (e) { break; }                           // 이 게시판 · 이 칸은 읽을 수 없음 — 다음으로
+            const docs = (snap && snap.docs) || [];
+            if (!docs.length) break;
+            await Promise.all(docs.map(d => {
+              const key = col + ':' + d.id;
+              if (seen.has(key)) return null;
+              seen.add(key);
+              if ((d.data() || {}).status === 'deleted') return null;
+              return _takeDownPost(uid, col, d.id, res);
+            }));
+            if (docs.length < 20) break;
+            last = docs[docs.length - 1];
+          }
+        }
+      }));
+      return res;
+    }
+
     if (_delConfirm) _delConfirm.addEventListener('click', async () => {
       const u = auth.currentUser;
       if (!u) {
@@ -590,6 +665,21 @@
       _delConfirm.disabled = true;
       _delConfirm.textContent = '처리 중 · Processing…';
       try {
+        // Step 0-a (11-29a): 로그인한 지 오래됐으면 아무것도 바꾸기 전에 다시 로그인하게 한다.
+        //   계정 삭제(deleteUser)는 '방금 로그인한' 계정만 된다(auth/requires-recent-login). 전에는 색인 삭제 · 탈퇴 표시를 다 한 뒤에야 그 오류가 났다.
+        //   이제 글 · 프로필까지 지우므로 먼저 확인한다. 토큰을 새로 받아 '발급 시각 − 로그인 시각'으로 재므로 기기 시계와 무관하다.
+        //   기준 4분 — 파이어베이스의 실제 기준(공식 문서에 숫자는 없고 통상 5분으로 알려져 있다)보다 조금 짧게. 못 읽으면 예전처럼 그대로 진행한다.
+        let _stale = false;
+        try {
+          const tr = await u.getIdTokenResult(true);
+          const age = Date.parse(tr.issuedAtTime) - Date.parse(tr.authTime);
+          _stale = isFinite(age) && age > 4 * 60 * 1000;
+        } catch (_) {}
+        if (_stale) throw Object.assign(new Error('recent login required'), { code: 'auth/requires-recent-login' });
+
+        // Step 0-b (11-29a): 프로필 지우기 · 올린 글 내리기 — 실패해도 탈퇴는 계속한다
+        try { await _cleanupBeforeDelete(u.uid); } catch (e) { console.warn('[security] 탈퇴 전 정리 실패', e && e.code); }
+
         // Step 1: Firestore 정리 — users 마킹 + nicknames/emails 인덱스 삭제 (트랜잭션 1세트)
         await runTransaction(db, async tx => {
           const userRef  = doc(db, 'users', u.uid);
