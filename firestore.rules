@@ -1760,6 +1760,52 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ════════════════════════════════════════════════════════════════
+    // 회원 코드 — 닉네임 뒤에 붙는 고정 코드(#K7M2QX)   (2026-12-01a, 사용자 지시)
+    //   · member_codes/{uid}        = { code, createdAt }  — 내 코드(본인만 읽는다)
+    //   · member_code_index/{code}  = { uid, createdAt }   — 코드 → 주인. 문서 id 가 코드라 같은 코드를 두 계정이 가질 수 없다
+    //   · 순서(화면 koaus-member-code.js): 내 문서에 후보 코드를 적는다 → 색인을 만든다(내 문서의 코드와 같아야 한다).
+    //     색인이 내 uid 로 올라가는 순간 '확정' — 그 뒤로는 내 문서를 바꿀 수 없다(고정). 확정 전(색인이 없거나 남의 것)에는 다른 코드로 바꿀 수 있다.
+    //     → 계정 하나가 색인을 둘 이상 가질 수 없다(색인을 만들려면 내 문서의 코드와 같아야 하고, 확정된 뒤에는 내 문서가 잠긴다).
+    //   · 색인은 만들기만 된다(바꾸기 · 지우기 불가 — 남의 코드를 가로챌 수 없다). 읽기는 내 것만: 없는 코드 · 남의 코드는 읽기가 거부된다.
+    //     친구 추천을 열 때 "코드가 있는지" 읽기를 여기서 푼다(지금은 닫아 둔다 — 코드로 uid 를 알아낼 수 없게).
+    //   · 글자: 숫자 2~9 + 자음(0 · 1 과 모음 A E I O U 제외) 여섯 자. 화면의 RE 와 같은 식이다 — 한쪽만 바꾸지 말 것.
+    //   · 지우기는 운영자만(탈퇴한 계정의 6개월 뒤 정리). 비용: 색인 만들기 +1 read, 내 문서 바꾸기 +1~2 read.
+    // ════════════════════════════════════════════════════════════════
+    function validMemberCode(c) {
+      return c is string && c.matches('[2-9B-DF-HJ-NP-TV-Z]{6}');
+    }
+    function memberCodeClaimed(who, c) {
+      return exists(/databases/$(database)/documents/member_code_index/$(c))
+        && get(/databases/$(database)/documents/member_code_index/$(c)).data.uid == who;
+    }
+    match /member_codes/{uid} {
+      allow get:    if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list:   if false;
+      allow create: if isSignedIn() && request.auth.uid == uid
+                       && request.resource.data.keys().hasOnly(['code', 'createdAt'])
+                       && validMemberCode(request.resource.data.code)
+                       && request.resource.data.createdAt == request.time;
+      allow update: if isSignedIn() && request.auth.uid == uid
+                       && request.resource.data.keys().hasOnly(['code', 'createdAt'])
+                       && validMemberCode(request.resource.data.code)
+                       && request.resource.data.createdAt == request.time
+                       && !memberCodeClaimed(uid, resource.data.code);
+      allow delete: if isAdmin();
+    }
+    match /member_code_index/{code} {
+      allow get:    if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow list:   if false;
+      allow create: if isSignedIn()
+                       && validMemberCode(code)
+                       && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+                       && request.resource.data.uid == request.auth.uid
+                       && request.resource.data.createdAt == request.time
+                       && get(/databases/$(database)/documents/member_codes/$(request.auth.uid)).data.code == code;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     // ── 그 외 모든 경로: 기본 거부 ──
     match /{document=**} {
       allow read, write: if false;

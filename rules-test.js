@@ -40,6 +40,8 @@
 //            ⑬ 탈퇴 정리 (2026-11-29a) — 규칙은 그대로다. 탈퇴(계정 삭제)할 때 화면(security.html)이 보내는 요청 그대로를 둔다:
 //               프로필 다섯 문서 삭제(없는 문서 포함) · 글 내리기(status deleted) · 정확한 주소 문서 읽기/삭제(있는 것만) ·
 //               실패 기록(deletion_errors — 주소 없이) · 내 글 조회(limit 20). 약관의 "탈퇴할 때 올린 글은 내리고 프로필은 지웁니다"가 실제로 되는지 본다.
+//            ⑭ 회원 코드 (2026-12-01a) — 닉네임 뒤 고정 코드: member_codes/{uid}(내 코드 — 본인만 · 글자 여섯 자 · 확정 뒤 변경 불가) ·
+//               member_code_index/{code}(코드 → 주인 — 만들기만 · 내 문서의 코드와 같아야 · 가로채기 불가 · 읽기는 내 것만)
 //  · 주의:   App Check Enforce 계층 차단은 본 스위트로 못 잡는다 — 콘솔 작업(K4류)
 //            후엔 운영 도메인에서 공개 페이지 1회 열람 확인 병행할 것.
 // ════════════════════════════════════════════════════════════════════
@@ -1978,6 +1980,77 @@ const cases = [
   mk({ label: '탈퇴 정리: 쉐어 글 조회 limit 21 → 거부 (목록은 20건까지 — 화면이 20건씩 나눠 읽는 까닭, 11-29a)', expectation: 'DENY',
        path: 'accom_posts/postX1', method: 'list', uid: 'testuser123', query: { limit: 21 },
        resourceData: { uid: 'testuser123', status: 'approved', title: 't' } }),
+  // ⑭ 12-01a(사용자 지시 "닉네임 뒤에 고정된 #은 만들어줘"): 회원 코드. 화면(koaus-member-code.js)이 보내는 요청 그대로를 '허용'으로 둔다.
+  //   ㉮ 내 코드 문서 member_codes/{uid}
+  mk({ label: '회원 코드: 내 코드 문서 만들기(화면이 보내는 그대로) → 허용 (12-01a)', expectation: 'ALLOW',
+       path: 'member_codes/testuser123', method: 'create', uid: 'testuser123', data: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 남의 uid 자리에 만들기 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'create', uid: 'attacker999', data: { code: 'K7M2QX', createdAt: T0 } }),
+  ...[['K7M2QO', '모음 O'], ['A7M2QX', '모음 A'], ['K1M2QX', '숫자 1'], ['K0M2QX', '숫자 0'], ['k7m2qx', '소문자'], ['K7M2Q', '다섯 자'], ['K7M2QXZ', '일곱 자'], ['K7M-QX', '기호']].map(([code, why]) =>
+    mk({ label: `회원 코드: 글자 규칙에 안 맞는 코드(${why}) → 거부 (12-01a)`, expectation: 'DENY',
+         path: 'member_codes/testuser123', method: 'create', uid: 'testuser123', data: { code, createdAt: T0 } })),
+  mk({ label: '회원 코드: 코드가 글자가 아님(수) → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'create', uid: 'testuser123', data: { code: 723456, createdAt: T0 } }),
+  mk({ label: '회원 코드: 모르는 칸을 더함 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'create', uid: 'testuser123', data: { code: 'K7M2QX', createdAt: T0, vip: true } }),
+  mk({ label: '회원 코드: createdAt 이 서버 시각이 아님 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'create', uid: 'testuser123', data: { code: 'K7M2QX', createdAt: '2026-06-09T00:00:00Z' } }),
+  mk({ label: '회원 코드: 확정 전(색인 없음)에는 다른 코드로 바꿀 수 있다 → 허용 (12-01a)', expectation: 'ALLOW',
+       path: 'member_codes/testuser123', method: 'update', uid: 'testuser123',
+       data: { code: 'B2C3D4', createdAt: T0 }, resourceData: { code: 'K7M2QX', createdAt: '2026-06-09T00:00:00Z' } }),
+  mk({ label: '회원 코드: 내 코드의 색인이 남의 것이면(= 이미 쓰는 코드) 다른 코드로 바꿀 수 있다 → 허용 (12-01a)', expectation: 'ALLOW',
+       path: 'member_codes/testuser123', method: 'update', uid: 'testuser123',
+       data: { code: 'B2C3D4', createdAt: T0 }, resourceData: { code: 'K7M2QX', createdAt: '2026-06-09T00:00:00Z' },
+       getMock: { uid: 'owner456xyz', createdAt: '2026-06-01T00:00:00Z' }, existsTrue: true }),
+  mk({ label: '회원 코드: 확정된 뒤(색인이 내 것)에는 바꿀 수 없다 — 고정 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'update', uid: 'testuser123',
+       data: { code: 'B2C3D4', createdAt: T0 }, resourceData: { code: 'K7M2QX', createdAt: '2026-06-09T00:00:00Z' },
+       getMock: { uid: 'testuser123', createdAt: '2026-06-09T00:00:00Z' }, existsTrue: true }),
+  mk({ label: '회원 코드: 남의 코드 문서 바꾸기 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'update', uid: 'attacker999',
+       data: { code: 'B2C3D4', createdAt: T0 }, resourceData: { code: 'K7M2QX', createdAt: '2026-06-09T00:00:00Z' } }),
+  mk({ label: '회원 코드: 내 코드 문서 읽기 → 허용 (12-01a)', expectation: 'ALLOW',
+       path: 'member_codes/testuser123', method: 'get', uid: 'testuser123', resourceData: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 내 코드 문서가 아직 없을 때 읽기(처음 들어온 회원) → 허용 (12-01a)', expectation: 'ALLOW',
+       path: 'member_codes/testuser123', method: 'get', uid: 'testuser123' }),
+  mk({ label: '회원 코드: 남의 코드 문서 읽기 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'get', uid: 'attacker999', resourceData: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 코드 문서 목록 조회 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'list', uid: 'testuser123', query: { limit: 20 }, resourceData: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 내 코드 문서 지우기 → 거부 (지우고 새로 받을 수 없다, 12-01a)', expectation: 'DENY',
+       path: 'member_codes/testuser123', method: 'delete', uid: 'testuser123', resourceData: { code: 'K7M2QX', createdAt: T0 } }),
+  //   ㉯ 색인 member_code_index/{code}
+  mk({ label: '회원 코드: 색인 만들기 — 내 문서의 코드와 같다(화면이 보내는 그대로) → 허용 (12-01a)', expectation: 'ALLOW',
+       path: 'member_code_index/K7M2QX', method: 'create', uid: 'testuser123', data: { uid: 'testuser123', createdAt: T0 },
+       getMock: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 색인 만들기 — 내 문서의 코드와 다르다(색인을 여러 개 쥐려는 것) → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/B2C3D4', method: 'create', uid: 'testuser123', data: { uid: 'testuser123', createdAt: T0 },
+       getMock: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 색인 만들기 — 내 코드 문서가 없다 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/K7M2QX', method: 'create', uid: 'testuser123', data: { uid: 'testuser123', createdAt: T0 } }),
+  mk({ label: '회원 코드: 색인을 남의 uid 로 만들기 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/K7M2QX', method: 'create', uid: 'testuser123', data: { uid: 'owner456xyz', createdAt: T0 },
+       getMock: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 색인의 문서 id 가 글자 규칙에 안 맞음 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/k7m2qx', method: 'create', uid: 'testuser123', data: { uid: 'testuser123', createdAt: T0 },
+       getMock: { code: 'k7m2qx', createdAt: T0 } }),
+  mk({ label: '회원 코드: 색인에 모르는 칸을 더함 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/K7M2QX', method: 'create', uid: 'testuser123', data: { uid: 'testuser123', createdAt: T0, note: 'x' },
+       getMock: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 이미 있는 색인을 내 것으로 바꾸기(남의 코드 가로채기) → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/K7M2QX', method: 'update', uid: 'testuser123',
+       data: { uid: 'testuser123', createdAt: T0 }, resourceData: { uid: 'owner456xyz', createdAt: '2026-06-01T00:00:00Z' },
+       getMock: { code: 'K7M2QX', createdAt: T0 } }),
+  mk({ label: '회원 코드: 내 색인 지우기 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/K7M2QX', method: 'delete', uid: 'testuser123', resourceData: { uid: 'testuser123', createdAt: T0 } }),
+  mk({ label: '회원 코드: 내 색인 읽기(전에 확정한 코드인지 확인) → 허용 (12-01a)', expectation: 'ALLOW',
+       path: 'member_code_index/K7M2QX', method: 'get', uid: 'testuser123', resourceData: { uid: 'testuser123', createdAt: T0 } }),
+  mk({ label: '회원 코드: 남의 색인 읽기(코드로 주인을 알아내기) → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/K7M2QX', method: 'get', uid: 'attacker999', resourceData: { uid: 'testuser123', createdAt: T0 } }),
+  mk({ label: '회원 코드: 없는 색인 읽기 → 거부 (화면은 "내 것이 아님"으로 본다, 12-01a)', expectation: 'DENY',
+       path: 'member_code_index/K7M2QX', method: 'get', uid: 'testuser123' }),
+  mk({ label: '회원 코드: 색인 목록 조회 → 거부 (12-01a)', expectation: 'DENY',
+       path: 'member_code_index/K7M2QX', method: 'list', uid: 'testuser123', query: { limit: 20 }, resourceData: { uid: 'testuser123', createdAt: T0 } }),
 ];
 
 // ── 기본 functionMocks 주입 ──

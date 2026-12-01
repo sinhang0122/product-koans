@@ -62,6 +62,7 @@
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-job-profile.js?v=1119a"></script>   <!-- 11-04 ②: 일 구해요 프로필 + 사장님용 근처 목록 -->
   <script type="module" src="koaus-seekers-nearby.js?v=1119a"></script>   <!-- 2026-10 ①-3: '구하는 사람' 탭(페이지 모드) -->
+  <script type="module" src="koaus-member-code.js?v=1201a"></script>   <!-- 12-01a: 닉네임 뒤 고정 코드(#) — 본인에게만 보임 -->
   <script type="module" src="koaus-video-reg.js"></script>   <!-- 11-08g: 영상 등록 버튼(계정 머리 오른쪽) — 환경설정과 같은 모달 -->
   <style>
     /* 마이페이지 슬림 개편 (2026-07) — 환경설정 진입 + 최근 본 영상 그리드 */
@@ -449,6 +450,9 @@
         <div class="mypage-profile-info">
           <div class="mypage-name-row" id="mpNameRow">
             <span class="mypage-name" id="mpName">—</span>
+            <!-- 12-01a: 닉네임 뒤 고정 코드(#K7M2QX) — 본인에게만 보인다. 채우는 것은 koaus-member-code.js -->
+            <span class="mypage-code" id="mpCode" role="button" tabindex="0" hidden
+                  style="font-size:13px;font-weight:700;letter-spacing:.03em;color:var(--text-muted);cursor:pointer;user-select:all;"></span>
           </div>
           <div class="mypage-email" id="mpEmail">—</div>
         </div>
