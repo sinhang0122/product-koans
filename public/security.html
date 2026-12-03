@@ -396,11 +396,11 @@
         <button class="mypage-edit-btn" id="secPwBtn" type="button">재설정 메일 발송</button>
       </div>
 
-      <!-- 2) Danger Zone — 계정 삭제 (탈퇴) · Privacy Policy §9 (6개월 암호화 보관 후 파기) -->
+      <!-- 2) Danger Zone — 계정 삭제 (탈퇴) · 12-03a: 신청하면 30일 뒤 삭제(그 안에 다시 로그인하면 취소) · Privacy Policy §9 -->
       <div class="mypage-account-row" id="mpDeleteRow" style="border-top:2px solid var(--red,#dc2626);margin-top:14px;padding-top:14px;">
         <div class="mypage-account-row-info">
           <div class="mypage-account-row-label" style="color:var(--red,#dc2626);">계정 삭제 · Delete Account</div>
-          <div class="mypage-account-row-desc">탈퇴 시 프로필과 서비스 접근 권한이 영구히 제거되고, 올린 글은 모두 내려갑니다. 신중히 결정해 주세요.</div>
+          <div class="mypage-account-row-desc">탈퇴를 신청하면 올린 글과 프로필이 바로 숨겨지고, 30일 뒤에 계정이 삭제됩니다. 30일 안에 다시 로그인하면 신청이 취소됩니다.</div>
         </div>
         <button class="mypage-photo-btn" id="mpDeleteBtn" type="button"
                 style="border:1.5px solid var(--red,#dc2626);color:var(--red,#dc2626);font-weight:800;">계정 삭제</button>
@@ -421,7 +421,7 @@
     <p class="footer-copy">© 2026 Koaus Community. All rights reserved.</p>
   </footer>
 
-  <!-- ── 계정 삭제(탈퇴) 확인 모달 — Privacy Policy §9 (6개월 암호화 보관 후 파기) ── -->
+  <!-- ── 계정 삭제(탈퇴) 확인 모달 — 12-03a: 삭제 신청(유예 30일) · Privacy Policy §9 ── -->
   <div class="report-overlay" id="deleteAcctOverlay" role="dialog" aria-modal="true" aria-labelledby="deleteAcctTitle">
     <div class="report-modal">
       <div class="report-header">
@@ -429,13 +429,13 @@
         <button class="report-close" id="deleteAcctCancel" type="button" aria-label="닫기 / Cancel">✕</button>
       </div>
       <div class="tos-body">
-        <p><strong>Warning:</strong> Deleting your account will permanently remove your profile and access, and all your posts will be taken down. However, in accordance with our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, your essential account details may be securely held in an encrypted format for 6 months to prevent misuse and comply with legal obligations.</p>
-        <p><strong>경고:</strong> 계정을 삭제하면 프로필과 서비스 접근 권한이 영구히 제거되고, 올린 글은 모두 내려갑니다. 다만, <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>에 따라 부정이용 방지 및 법적 의무 이행을 위해 주요 계정 정보는 6개월간 암호화되어 안전하게 보관된 후 파기됩니다.</p>
+        <p><strong>안내:</strong> 계정 삭제를 신청하면 바로 로그아웃되고, 올린 글과 프로필은 다른 회원에게 보이지 않게 됩니다. 30일 안에 다시 로그인하면 신청이 취소되고 글과 프로필이 다시 보입니다. 30일이 지나면 계정이 삭제되어 프로필과 서비스 접근 권한이 영구히 제거되고, 올린 글은 모두 내려갑니다. 다만, <a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>에 따라 부정이용 방지 및 법적 의무 이행을 위해 주요 계정 정보는 6개월간 암호화되어 안전하게 보관된 후 파기됩니다.</p>
+        <p><strong>Please note:</strong> When you request deletion, you are signed out straight away and your posts and profiles are hidden from other users. If you sign in again within 30 days, the request is cancelled and your posts and profiles are shown again. After 30 days your account is deleted: your profile and access are permanently removed and all your posts are taken down. However, in accordance with our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, your essential account details may be securely held in an encrypted format for 6 months to prevent misuse and comply with legal obligations.</p>
       </div>
       <div class="report-actions" style="display:flex;gap:8px;">
         <button class="filter-apply-btn" id="deleteAcctConfirm" type="button"
                 style="flex:1;background:var(--red,#dc2626);border-color:var(--red,#dc2626);color:#fff;font-weight:800;">
-          최종 삭제 확인 · Confirm Delete
+          삭제 신청 · Request Deletion
         </button>
         <button class="filter-apply-btn" id="deleteAcctCancel2" type="button"
                 style="flex:0 0 auto;padding:0 18px;background:transparent;color:var(--text-primary);">
@@ -480,11 +480,11 @@
     applyTheme(localStorage.getItem('koaus-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   </script>
 
+  <script type="module" src="koaus-acct.js?v=1203a"></script>   <!-- 12-03a: 계정 삭제 유예(신청 · 다시 로그인하면 취소 · 30일 뒤 삭제) -->
   <script type="module">
     import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js';
-    import { getAuth, onAuthStateChanged, signOut, deleteUser, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
+    import { getAuth, onAuthStateChanged, signOut, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
     import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app-check.js';
-    import { getFirestore, doc, runTransaction, collection, query, where, limit, startAfter, getDocs, getDoc, addDoc, deleteDoc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 
     const firebaseConfig = {
       apiKey:            'AIzaSyCamqnt0bNUD9uz1N5BbCuQjSkWLSpPqlU',
@@ -507,8 +507,6 @@
     }
 
     const auth = getAuth(app);
-    let db = null;
-    try { db = getFirestore(app); } catch (e) { /* Firestore 미설정 무시 */ }
 
     let _user = null;
     const _sLoginBtn = document.getElementById('securityLoginBtn');
@@ -546,16 +544,14 @@
       }
     });
 
-    // ── 계정 삭제(탈퇴) 흐름 ──
-    //  Privacy Policy §9 (탈퇴 후 6개월 암호화 보관 후 파기):
-    //   1) Firestore 트랜잭션:
-    //      · users/{uid} update — { deletedAt, deletionStatus: 'pending' }  (6개월 후 Admin SDK 가 파기)
-    //      · nicknames/{nick.lower} delete  (다른 유저가 즉시 재사용 가능)
-    //      · emails/{email.lower} delete   (다른 유저가 즉시 재가입 가능)
-    //   2) Firebase Auth user.delete() — 서비스 접근 권한 즉시 차단
-    //   3) 캐시 wipe (logout 흐름과 동일)
-    //   4) index.html 리다이렉트
-    //  에러 처리: auth/requires-recent-login 시 안내 + 자동 signOut + index 로 (재로그인 유도)
+    // ── 계정 삭제(탈퇴) 흐름 — 12-03a: 그 자리에서 지우지 않고 '삭제 신청'으로(유예 30일) ──
+    //  사용자 결정(12-01): "탈퇴 누른 뒤 다시 로그인하면 탈퇴 자동 취소되는 거지"
+    //   1) [삭제 신청] → koaus-acct.js 의 request(): users/{uid} 에 표시(deletionStatus 'scheduled' · 신청 시각 · 숨긴 것의 목록)
+    //      → 올린 글은 숨기고(status 'hidden') 공개 프로필은 끈다(visible false). 지우지 않는다 — 취소하면 되돌린다.
+    //   2) 여기서 로그아웃 → 캐시 정리 → 안내 → index.html
+    //   3) 30일 안에 다시 로그인하면 koaus-acct.js 가(로그인 창이 있는 모든 화면에서) 신청을 취소하고 글 · 프로필을 되돌린다.
+    //   4) 30일이 지난 뒤에 로그인하면 그 자리에서 삭제를 마친다 — 11-29a 의 탈퇴 정리(프로필 삭제 · 글 내리기 · 색인 삭제 · 로그인 계정 삭제).
+    //  로그인 계정을 지우지 않으므로 '방금 로그인' 확인(auth/requires-recent-login)은 신청할 때는 필요 없다 — 마무리할 때 koaus-acct.js 가 본다.
     const _delOv      = document.getElementById('deleteAcctOverlay');
     const _delOpen    = document.getElementById('mpDeleteBtn');
     const _delClose1  = document.getElementById('deleteAcctCancel');
@@ -579,81 +575,6 @@
       if (e.key === 'Escape' && _delOv && _delOv.classList.contains('open')) closeDeleteAcctModal();
     });
 
-    // ── 11-29a: 탈퇴할 때 프로필은 지우고 올린 글은 내린다 ──
-    //   개인정보처리방침 9조 · 계정 삭제 안내에 적은 그대로다("올린 글은 내리고 프로필은 지웁니다").
-    //   로그인 계정을 지우기 전에 한다 — 지운 뒤에는 규칙이 본인으로 봐 주지 않는다. 하나가 실패해도 탈퇴는 계속한다.
-    //   ① 프로필 다섯 문서 — 집 구해요 · 일 구해요(공개 · 비공개)와 채팅에 보이는 닉네임 카드(profiles).
-    //      규칙이 본인 삭제를 허용하고(resource 를 보지 않아) 없는 문서의 삭제도 통과한다.
-    //   ② 올린 글 — 마이페이지 '내가 쓴 글'과 같은 조회(작성자 칸 세 가지, 한 번에 20건 = 규칙 limitedList)에 일상 게시판(daily_posts)을 더했다.
-    //      내리는 순서는 글 삭제(koaus-rbac.js selfDelete)와 같다: 정확한 주소 문서를 먼저 지우고 → status 'deleted'. 본문 · 사진은 6개월 보관(9조 2번).
-    //      다만 여기서는 주소 문서를 못 지워도 글은 내린다 — 계정이 없어진 뒤에 글이 계속 보이는 쪽이 더 나쁘다.
-    //      운영자가 가린 글(hiddenBy 'admin')은 규칙이 글 주인의 상태 변경을 막아 내려가지 않는다(이미 안 보이는 글이다) → ③ 에 남는다.
-    //   ③ 실패한 것은 deletion_errors 에 남긴다(주소는 적지 않는다). errorMsg 가 'account-delete' 로 시작한다 — 운영자가 Firebase 콘솔에서 보고 정리한다.
-    //   영상 등록(videos) · 채팅 · 신고 기록은 여기서 건드리지 않는다(채팅 · 신고는 9조의 보관 기간을 따른다).
-    const _CLEAN_PROFILE_COLS = ['seeker_profiles', 'seeker_private', 'job_profiles', 'job_private', 'profiles'];
-    const _CLEAN_POST_COLS    = ['accom_posts', 'rent_posts', 'jobs_posts', 'auto_posts', 'daily_posts', 'services'];
-    async function _logCleanupFail(uid, board, docId, failed, e) {
-      try {
-        await addDoc(collection(db, 'deletion_errors'), {
-          board: String(board).slice(0, 30), docId: String(docId).slice(0, 100), uid: String(uid), failed,
-          errorMsg: ('account-delete: ' + ((e && (e.code || e.message)) || 'unknown')).slice(0, 500),
-          createdAt: serverTimestamp(),
-        });
-      } catch (_) {}
-    }
-    async function _takeDownPost(uid, col, id, res) {
-      const failed = []; let err = null;
-      try {
-        const loc = doc(db, col, id, 'private_data', 'location');
-        let has = false;
-        try { has = (await getDoc(loc)).exists(); } catch (_) {}   // 주소 문서가 없거나 그 게시판에 규칙이 없으면 읽기가 거부된다 = 지울 것이 없다
-        if (has) await deleteDoc(loc);
-      } catch (e) { failed.push('private_data'); err = e; }
-      try { await updateDoc(doc(db, col, id), { status: 'deleted', deletedAt: serverTimestamp() }); res.posts++; }
-      catch (e) { failed.push('parent'); err = err || e; }
-      if (failed.length) {
-        res.failed++;
-        console.warn('[security] 글 내리기 실패', col, id, failed, err && err.code);
-        await _logCleanupFail(uid, col, id, failed, err);
-      }
-    }
-    async function _cleanupBeforeDelete(uid) {
-      const res = { profiles: 0, posts: 0, failed: 0 };
-      await Promise.all(_CLEAN_PROFILE_COLS.map(async col => {
-        try { await deleteDoc(doc(db, col, uid)); res.profiles++; }
-        catch (e) {
-          res.failed++;
-          console.warn('[security] 프로필 삭제 실패', col, e && e.code);
-          await _logCleanupFail(uid, col, uid, ['profile'], e);
-        }
-      }));
-      const seen = new Set();
-      await Promise.all(_CLEAN_POST_COLS.map(async col => {
-        for (const f of ['uid', 'authorId', 'authorUid']) {
-          let last = null;
-          for (let page = 0; page < 10; page++) {            // 20건 × 10쪽 = 칸마다 200건까지
-            let snap;
-            try {
-              snap = await getDocs(last ? query(collection(db, col), where(f, '==', uid), startAfter(last), limit(20))
-                                        : query(collection(db, col), where(f, '==', uid), limit(20)));
-            } catch (e) { break; }                           // 이 게시판 · 이 칸은 읽을 수 없음 — 다음으로
-            const docs = (snap && snap.docs) || [];
-            if (!docs.length) break;
-            await Promise.all(docs.map(d => {
-              const key = col + ':' + d.id;
-              if (seen.has(key)) return null;
-              seen.add(key);
-              if ((d.data() || {}).status === 'deleted') return null;
-              return _takeDownPost(uid, col, d.id, res);
-            }));
-            if (docs.length < 20) break;
-            last = docs[docs.length - 1];
-          }
-        }
-      }));
-      return res;
-    }
-
     if (_delConfirm) _delConfirm.addEventListener('click', async () => {
       const u = auth.currentUser;
       if (!u) {
@@ -661,91 +582,30 @@
         closeDeleteAcctModal();
         return;
       }
+      const acct = window.koausAcct;
+      if (!acct || typeof acct.request !== 'function') {   // koaus-acct.js 가 아직 안 실렸다(느린 연결 · 차단)
+        alert('잠시 후 다시 시도해 주세요.\nPlease try again in a moment.');
+        return;
+      }
       const origText = _delConfirm.textContent;
       _delConfirm.disabled = true;
       _delConfirm.textContent = '처리 중 · Processing…';
       try {
-        // Step 0-a (11-29a): 로그인한 지 오래됐으면 아무것도 바꾸기 전에 다시 로그인하게 한다.
-        //   계정 삭제(deleteUser)는 '방금 로그인한' 계정만 된다(auth/requires-recent-login). 전에는 색인 삭제 · 탈퇴 표시를 다 한 뒤에야 그 오류가 났다.
-        //   이제 글 · 프로필까지 지우므로 먼저 확인한다. 토큰을 새로 받아 '발급 시각 − 로그인 시각'으로 재므로 기기 시계와 무관하다.
-        //   기준 4분 — 파이어베이스의 실제 기준(공식 문서에 숫자는 없고 통상 5분으로 알려져 있다)보다 조금 짧게. 못 읽으면 예전처럼 그대로 진행한다.
-        let _stale = false;
-        try {
-          const tr = await u.getIdTokenResult(true);
-          const age = Date.parse(tr.issuedAtTime) - Date.parse(tr.authTime);
-          _stale = isFinite(age) && age > 4 * 60 * 1000;
-        } catch (_) {}
-        if (_stale) throw Object.assign(new Error('recent login required'), { code: 'auth/requires-recent-login' });
+        // Step 1: 삭제 신청 — users 표시 → 글 숨기기 · 프로필 끄기. 표시가 실패하면 아무것도 바뀌지 않고 여기서 던진다.
+        const r = await acct.request(u);
 
-        // Step 0-b (11-29a): 프로필 지우기 · 올린 글 내리기 — 실패해도 탈퇴는 계속한다
-        try { await _cleanupBeforeDelete(u.uid); } catch (e) { console.warn('[security] 탈퇴 전 정리 실패', e && e.code); }
+        // Step 2: 로그아웃 + 캐시 정리(기존 logout 흐름과 동일)
+        try { await signOut(auth); } catch (_) {}
+        acct.wipeLocal();
 
-        // Step 1: Firestore 정리 — users 마킹 + nicknames/emails 인덱스 삭제 (트랜잭션 1세트)
-        await runTransaction(db, async tx => {
-          const userRef  = doc(db, 'users', u.uid);
-          const userSnap = await tx.get(userRef);
-          const userData = userSnap.exists() ? userSnap.data() : {};
-          const lowNick  = String(userData.nickname || '').toLowerCase();
-          const lowEmail = String(userData.email || u.email || '').toLowerCase();
-          // 인덱스 doc — 실존 + 본인 소유일 때만 delete 예약.
-          // (없는 doc 의 delete 는 rules 평가 오류 → 트랜잭션 전체 거부.
-          //  구글 계정은 emails/nicknames 인덱스가 애초에 없어 탈퇴가 통째로 실패했음)
-          let delNick = false, delEmail = false;
-          if (lowNick) {
-            const s = await tx.get(doc(db, 'nicknames', lowNick));
-            delNick = s.exists() && s.data().uid === u.uid;
-          }
-          if (lowEmail) {
-            const s = await tx.get(doc(db, 'emails', lowEmail));
-            delEmail = s.exists() && s.data().uid === u.uid;
-          }
-          // users 즉시 삭제 X — deletedAt 마킹으로 6개월 retention 유지.
-          // 구글 로그인 등 users doc 이 없던 계정은 마킹 doc 을 create (update 는 NOT_FOUND 실패).
-          const marker = {
-            deletedAt:           Date.now(),
-            deletionStatus:      'pending',  // 6개월 후 Admin SDK 가 hard delete
-            deletionRequestedAt: Date.now(),
-          };
-          if (userSnap.exists()) tx.update(userRef, marker);
-          else tx.set(userRef, { email: lowEmail, createdAt: Date.now(), ...marker });
-          // 인덱스는 즉시 삭제 — 동일 닉/이메일로 신규 가입 가능
-          if (delNick)  tx.delete(doc(db, 'nicknames', lowNick));
-          if (delEmail) tx.delete(doc(db, 'emails',    lowEmail));
-        });
-
-        // Step 2: Firebase Auth 즉시 삭제 (서비스 접근 권한 차단)
-        await deleteUser(u);
-
-        // Step 3: 캐시 wipe (기존 logout 흐름과 동일)
-        ['koaus-admin', 'isAdmin', 'isAdminLoggedIn'].forEach(k => {
-          try { sessionStorage.removeItem(k); } catch (_) {}
-        });
-        ['koaus-nickname', 'koaus-nickname-changed-at', 'koaus-photo-url'].forEach(k => {
-          try { localStorage.removeItem(k); } catch (_) {}
-        });
-        try {
-          Object.keys(localStorage).filter(k => k.startsWith('koaus-duplicate-'))
-            .forEach(k => localStorage.removeItem(k));
-        } catch (_) {}
-
-        // Step 4: 메인 페이지 리다이렉트
-        alert('계정이 삭제되었습니다.\nAccount deleted. Redirecting to home.');
+        // Step 3: 안내 → 메인 페이지
+        alert(acct.text.requested(r.dueMs));
         try { location.replace('index.html'); } catch (_) { location.href = 'index.html'; }
       } catch (e) {
-        console.error('[security] 계정 삭제 실패', { code: e && e.code, message: e && e.message });
-        if (e && e.code === 'auth/requires-recent-login') {
-          alert(
-            '보안상의 이유로 재로그인이 필요합니다.\n로그아웃 후 다시 로그인하신 뒤 [계정 삭제]를 다시 시도해 주세요.\n\n' +
-            'For security reasons, you must sign in again. Please log back in and try again.'
-          );
-          closeDeleteAcctModal();
-          try { await signOut(auth); } catch (_) {}
-          try { location.replace('index.html'); } catch (_) { location.href = 'index.html'; }
-        } else {
-          alert('계정 삭제 실패 · Delete failed: ' + ((e && e.message) || 'unknown error'));
-          _delConfirm.disabled = false;
-          _delConfirm.textContent = origText;
-        }
+        console.error('[security] 계정 삭제 신청 실패', { code: e && e.code, message: e && e.message });
+        alert('계정 삭제 신청 실패 · Request failed: ' + ((e && e.message) || 'unknown error'));
+        _delConfirm.disabled = false;
+        _delConfirm.textContent = origText;
       }
     });
 
