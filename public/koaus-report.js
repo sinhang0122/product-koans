@@ -100,6 +100,16 @@
     _ctx = null;
   }
   function open(ctx) {
+    // 12-04a(사용자 지시 "신고 차단도 무조건 로그인하고 나서 비로그인때는 신고나 차단할 수 없게해줘야해"):
+    //   로그인하지 않았으면 신고 창을 열지 않고 로그인 창으로 보낸다. 전에는 창을 열어 다 적게 한 뒤 [신고 접수]에서야 안내했다.
+    //   규칙은 전부터 로그인한 회원의 신고만 받는다(firestore.rules reports.create — isSignedIn). 차단은 로그인해야 들어가는 채팅 화면에만 있다.
+    //   로그인 창을 열 수 없는 화면에서는 전처럼 창을 연다([신고 접수]에서 안내한다).
+    const who = (window.koausAuth && window.koausAuth.user) || null;
+    if ((!who || !who.uid) && window.koausAuth && typeof window.koausAuth.openAuthModal === 'function') {
+      try { if (window.koausToast && typeof window.koausToast.show === 'function') window.koausToast.show('로그인이 필요한 서비스입니다.', 2600, 'info'); } catch (_) {}
+      setTimeout(function () { try { window.koausAuth.openAuthModal(); } catch (_) {} }, 250);
+      return;
+    }
     ensureStyle();
     const host = ensureHost();
     _ctx = ctx || {};
