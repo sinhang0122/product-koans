@@ -13,6 +13,10 @@
 //    옛 단일 문서(firstName·intro·alerts 가 공개 문서에 있던 10-18 이전 저장분)는 본인이 탭을 열 때 자동으로 옮긴다.
 //  - 짧은 등록(quick, ①-2 역할 선택 뒤): 동네(+반경)·예산·입주/기간 3단계 → 바로 프로필 생성(건너뛰기 없음, 10-19 확정).
 //    끝 화면 = 집주인이 보는 카드 미리보기 + 활성화 스위치 + '프로필 더 채우기'(전체 모달 4단계부터). 닉네임은 계정 닉네임 자동.
+//  - 문의 소개글(12-03b): 짧은 등록 3단계 [등록](프로필은 여기서 만들어진다) 뒤에 선택 단계 '문자로 문의할 때 사용할 소개글'(4 / 4 · 선택)
+//    → [건너뛰기] 또는 [저장] → 끝 화면. 저장은 users/{uid}.introLiving(700자, 본인만 읽음) + LS 'koaus-my-intro-living' — 환경설정의
+//    '문의 자기소개'와 같은 값이고, 쉐어 · 렌트 글의 [문자] · [오픈채팅]이 이 값을 붙인다(koaus-contact-actions.js getMyIntro).
+//    내 프로필 카드(마이페이지)에 '문의 자기소개' 줄 + [편집](같은 화면을 혼자 연다). 환경설정 시트에는 칸이 따로 있어 줄을 넣지 않는다.
 //  - 동네 입력: Google Geocoding REST(동네 단위, 호주 한정) — Maps JS 미로드(마이페이지 경량 유지).
 //    저장은 동네 중심 좌표만(정확 주소 없음). 최대 3곳.
 //  - 공개 토글 / 상태(구하는 중·구했습니다) / 30일 일시정지 '다시 켜기' 는 카드에서 바로 updateDoc.
@@ -41,8 +45,13 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
   const DRAFT_KEY = 'koaus-seeker-draft-v1';
   const HAS_KEY = 'koaus-seeker-has-v1';     // {uid, has} — accom/rent 진입 때 koaus-role.js 가 '프로필 없음' 판단에 먼저 씀(읽기 절약)
   const MAX_SUBURBS = 5;   // 10-19: 3 → 5 — 여러 동네(예: 선샤인코스트 + 골드코스트) 집주인에게 동시에 보이게. 8은 rules 표현식 한도 초과
-  const TOTAL_STEPS = 6;                 // 11-04: 7→6 — 소개글 단계 제외(소개글은 환경설정 '문의 자기소개'로만, 저장된 값은 숨김 유지)
-  const QUICK_STEPS = 3;                 // 짧은 등록: 동네 · 예산 · 입주/기간 → 바로 등록(끝 화면에 미리보기·활성화·더 채우기)
+  const TOTAL_STEPS = 6;                 // 11-04: 7→6 — 소개글 단계 제외(프로필의 옛 소개글 칸은 숨김 유지). 문의 소개글은 12-03b 의 선택 단계 · 환경설정에서
+  const QUICK_STEPS = 3;                 // 짧은 등록: 동네 · 예산 · 입주/기간 → 바로 등록 → (12-03b) 선택 단계 '문의 소개글' → 끝 화면(미리보기·활성화·더 채우기)
+  const INTRO_MAX = 700;                 // 12-03b: 문의 소개글(users.introLiving) 길이 — rules 와 같다
+  const INTRO_LS = 'koaus-my-intro-living';   // koaus-contact-actions.js getMyIntro() 가 읽는 키(쉐어 · 렌트 문의)
+  const INTRO_PH = '안녕하세요. 홍길동입니다. 1월 1일 입주해서 12월 31일까지 지내고 싶습니다.';   // 입력 칸의 회색 안내글 — 칸을 누르면 사라진다
+  const INTRO_EX = '[KoAus] George St, Sydney\nhttps://koaus.com.au/accom.html?id=…\n\n' + INTRO_PH;   // [예시] — 실제로 나가는 모양(주소 · 상세 주소 · 빈 줄 · 소개)
+  const IS_SETTINGS = /(^|\/)settings\.html$/i.test(location.pathname);   // 환경설정 시트에는 '문의 자기소개' 칸이 따로 있다 — 카드에 같은 줄을 또 넣지 않는다
   const RADII = [3, 5, 10, 20];          // 구하는 사람 쪽 반경(동네 기준 km) — 집주인 쪽 반경과 합쳐서(둘 중 큰 쪽) 매칭
   const LEGACY_KEYS = ['firstName', 'residency', 'smoker', 'pet', 'intro', 'alerts'];   // 10-18 이전 공개 문서에 있던 비공개 칸
 
@@ -177,6 +186,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
     try { if (window.koausRole && window.koausRole.renderSwitcher) window.koausRole.renderSwitcher(document.getElementById('kspRoles')); } catch (_) {}
     panelEl.querySelectorAll('[data-ksp-pane]').forEach(b => b.addEventListener('click', () => showPane(b.dataset.kspPane)));
     wireCard();
+    syncIntroRow();
     touchActive();
     try { document.dispatchEvent(new CustomEvent('koaus:seeker-panel-rendered', { detail: { panel: panelEl, host: document.getElementById('kjpHost') } })); } catch (_) {}
   }
@@ -304,7 +314,14 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
           <div class="ksp-sec-title"><span>본인만 보는 정보</span><span>집주인에게 보이지 않습니다</span></div>
           ${row('신분 · 흡연 · 반려동물', esc(privL), 5, true)}
           ${row('새 매물 알림', esc(alertL) + (al && al.email ? ' · ' + esc(al.email) : ''), 6, true)}
-        </div>
+        </div>${IS_SETTINGS ? '' : `
+        <div class="ksp-sec" data-ksp-intro-sec>
+          <div class="ksp-sec-title"><span>문의할 때 보내는 소개</span><span>문자 · 메일 · 오픈채팅 문의용</span></div>
+          <div class="ksp-prow">
+            <div class="ksp-prow-main"><div class="ksp-prow-k">문의 자기소개</div><div class="ksp-prow-v${introShort() ? '' : ' empty'}" data-ksp-intro-prev>${esc(introShort()) || '미등록'}</div></div>
+            <button type="button" class="ksp-link" data-ksp="intro">편집</button>
+          </div>
+        </div>`}
         <div class="ksp-prof-foot">
           <button type="button" class="ksp-btn" data-ksp="status">${found ? '다시 구합니다' : '구했습니다'}</button>
           <button type="button" class="ksp-btn danger" data-ksp="delete">프로필 삭제</button>
@@ -318,6 +335,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
     if (old) { old.outerHTML = renderSeekerCard(profile); }
     else { (document.getElementById('kspLivingPane') || panelEl).insertAdjacentHTML('beforeend', renderSeekerCard(profile)); }
     wireCard();
+    syncIntroRow();
   }
   function wireCard() {
     const card = $('[data-ksp-card="seeker"]', panelEl);
@@ -332,6 +350,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
       if (act === 'step') { openModal(profile, { startStep: Number(b.dataset.step) || 1 }); return; }
       if (act === 'job') { showPane('job'); if (window.koausJobProfile && window.koausJobProfile.openQuick) window.koausJobProfile.openQuick(); else toast('Job 프로필은 곧 열립니다.'); return; }
       if (act === 'preview') { openPreview(); return; }
+      if (act === 'intro') { openIntro(); return; }   // 12-03b: 문의 자기소개 [편집]
       if (act === 'delete') { await deleteProfile(); return; }
       if (act === 'resume') { await patch({ visible: true, pausedAt: deleteField() }, '다시 켰습니다. 근처 집주인에게 다시 보입니다.'); return; }
       if (act === 'status') {
@@ -388,6 +407,125 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
   let openedDay = '';   // 11-04: 모달을 연 날(YYYY-MM-DD) — 입주 희망일 최소값. 열어 둔 채 자정이 지나도 그대로, 닫았다 다시 열면 새 날짜   // single: 항목 행 '편집'/완성하기 카드로 연 수정(그 단계에서 바로 저장)
   const totalSteps = () => (quick ? QUICK_STEPS : TOTAL_STEPS);
 
+  // ── 문의 소개글(12-03b) — 짧은 등록의 선택 단계('step') + 내 프로필의 [편집]('solo') ──
+  let introMode = '';                      // '' | 'step' | 'solo'
+  let introDirty = false;                  // 입력 칸을 건드렸는가(건드리지 않고 [저장] = 아무것도 쓰지 않는다)
+  let introVal = null, introFor = null;    // users/{uid}.introLiving — null = 아직 읽지 않음
+  function introCached() { try { return (localStorage.getItem(INTRO_LS) || localStorage.getItem('koaus-my-intro') || '').trim(); } catch (_) { return ''; } }
+  const introNow = () => ((me && introFor === me.uid && introVal !== null) ? introVal : introCached());
+  const introShort = () => { const t = String(introNow() || '').replace(/\s+/g, ' ').trim(); return t.length > 42 ? t.slice(0, 42) + '…' : t; };
+  // 계정에 저장된 값을 한 번 읽는다(다른 기기 · 환경설정에서 적은 것) — app.js 와 같은 순서: introLiving → 옛 introText → 기기에 남은 값
+  async function loadIntro(force) {
+    if (!me || !db) return '';
+    const uid = me.uid;
+    if (!force && introFor === uid && introVal !== null) return introVal;
+    try {
+      const u = await getDoc(doc(db, 'users', uid));
+      const d = (u.exists() && u.data()) || {};
+      const v = typeof d.introLiving === 'string' ? d.introLiving : (typeof d.introText === 'string' ? d.introText : null);
+      if (me && me.uid === uid) {
+        introVal = v === null ? introCached() : v; introFor = uid;
+        if (v !== null) { try { localStorage.setItem(INTRO_LS, v); } catch (_) {} }
+      }
+    } catch (e) { /* 못 읽으면 기기에 남은 값으로 둔다 */ }
+    return introNow();
+  }
+  function paintIntroRow() {
+    if (!panelEl) return;
+    const el = $('[data-ksp-intro-prev]', panelEl); if (!el) return;
+    const t = introShort();
+    el.textContent = t || '미등록'; el.classList.toggle('empty', !t);
+  }
+  // 카드의 '문의 자기소개' 줄 — 처음에는 기기에 남은 값으로 그리고, 계정 값을 읽어 맞춘다
+  function syncIntroRow() {
+    if (IS_SETTINGS || !panelEl || !profile || !me) return;
+    const uid = me.uid;
+    loadIntro(false).then(() => { if (me && me.uid === uid) paintIntroRow(); });
+  }
+  function renderIntro() {
+    const body = $('#kspBody', ovl), foot = $('#kspFoot', ovl);
+    const solo = introMode === 'solo';
+    ovl.classList.remove('done');
+    if (!document.getElementById('kspIntroStyle')) {   // 회색 안내글: 칸을 누르면(깜빡이는 줄이 뜨면) 사라진다
+      const stl = document.createElement('style'); stl.id = 'kspIntroStyle';
+      stl.textContent = '#kspIntroText::placeholder{color:#9ca3af;opacity:1}#kspIntroText:focus::placeholder{color:transparent}';
+      document.head.appendChild(stl);
+    }
+    $('#kspStepLabel', ovl).textContent = solo ? '문의 자기소개' : ((QUICK_STEPS + 1) + ' / ' + (QUICK_STEPS + 1) + ' · 선택');
+    $('#kspProg', ovl).style.width = solo ? '100%' : Math.round(QUICK_STEPS / (QUICK_STEPS + 1) * 100) + '%';
+    $('[data-ksp-nav="back"]', ovl).style.visibility = 'hidden';
+    const cb = $('[data-ksp-nav="close"]', ovl); cb.style.visibility = 'visible'; cb.textContent = solo ? '닫기' : '건너뛰기';
+    const cur = introNow().slice(0, INTRO_MAX);
+    introDirty = false;
+    body.innerHTML = `
+          <div class="ksp-q">문자로 문의할 때 사용할 소개글</div>
+          <div class="ksp-help" style="word-break:keep-all;">글의 상세페이지에서 [문자]나 [메일]을 누르면 소개글이 자동으로 들어가고, [오픈채팅]은 자동으로 복사됩니다.</div>
+          <div class="ksp-label">[예시]</div>
+          <div id="kspIntroEx" style="border:1.5px solid var(--border,#d1d5db);border-radius:12px;background:var(--bg-surface,#f6f6f7);padding:12px 14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;">${esc(INTRO_EX)}</div>
+          <div class="ksp-label">내 소개</div>
+          <div>
+            <textarea class="ksp-input" id="kspIntroText" rows="4" maxlength="${INTRO_MAX}" aria-label="내 소개" placeholder="${esc(INTRO_PH)}" style="display:block;min-height:98px;resize:vertical;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;">${esc(cur)}</textarea>
+            <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.5;color:var(--text-muted,#6b7280);margin-top:6px;"><span style="word-break:keep-all;">상대방에게 보여 줘도 괜찮은 내용만 적어 주십시오. TFN · 여권번호 같은 민감한 정보는 적지 마십시오.</span><span id="kspIntroCount" style="flex:0 0 auto;">${cur.length}/${INTRO_MAX}</span></div>
+          </div>
+          <div class="ksp-err" id="kspIntroErr"></div>`;
+    foot.innerHTML = solo
+      ? '<button type="button" class="ksp-btn primary" id="kspIntroSave">저장</button>'
+      : '<button type="button" class="ksp-btn" id="kspIntroSkip" style="flex:0 0 34%;">건너뛰기</button><button type="button" class="ksp-btn primary" id="kspIntroSave">저장</button>';
+    const ta = $('#kspIntroText', body), cnt = $('#kspIntroCount', body);
+    ta.addEventListener('input', () => {
+      introDirty = true;
+      if (ta.value.length > INTRO_MAX) ta.value = ta.value.slice(0, INTRO_MAX);   // maxlength 이중 안전망(붙여넣기)
+      cnt.textContent = ta.value.length + '/' + INTRO_MAX;
+    });
+    $('#kspIntroSave', foot).addEventListener('click', saveIntro);
+    const sk = $('#kspIntroSkip', foot); if (sk) sk.addEventListener('click', leaveIntro);
+    try { body.scrollTop = 0; } catch (_) {}
+    // 계정에 저장된 소개가 있으면 불러와 채운다 — 이미 적기 시작했으면 건드리지 않는다
+    const uid = me && me.uid;
+    loadIntro(false).then(v => {
+      if (!introMode || introDirty || !me || me.uid !== uid) return;
+      const t = $('#kspIntroText', ovl); if (!t) return;
+      v = String(v || '').slice(0, INTRO_MAX);
+      if (t.value !== v) { t.value = v; const c = $('#kspIntroCount', ovl); if (c) c.textContent = v.length + '/' + INTRO_MAX; }
+    });
+  }
+  async function saveIntro() {
+    if (!me || !db || !introMode) return;
+    const ta = $('#kspIntroText', ovl), btn = $('#kspIntroSave', ovl), err = $('#kspIntroErr', ovl);
+    if (err) err.textContent = '';
+    if (!introDirty) { leaveIntro(); return; }   // 바꾼 것이 없으면 쓰지 않는다(빈 칸으로 [저장]해도 저장된 소개를 지우지 않는다)
+    const txt = String((ta && ta.value) || '').slice(0, INTRO_MAX).trim();
+    const uid = me.uid, solo = introMode === 'solo';
+    if (btn) { btn.disabled = true; btn.textContent = '저장 중…'; }
+    try {
+      await setDoc(doc(db, 'users', uid), { introLiving: txt }, { merge: true });
+      introVal = txt; introFor = uid;
+      try { localStorage.setItem(INTRO_LS, txt); } catch (_) {}
+      leaveIntro();
+      if (solo) toast('저장했습니다.');
+    } catch (e) {
+      console.warn('[seeker-profile] 문의 소개글 저장 실패', e);
+      if (err) err.textContent = '저장하지 못했습니다. 잠시 후 다시 시도해 주십시오.';
+      if (btn) { btn.disabled = false; btn.textContent = '저장'; }
+    }
+  }
+  // 선택 단계: 건너뛰기 · 저장 뒤 → 끝 화면 / 내 프로필 [편집]: 창을 닫고 줄을 다시 그린다
+  function leaveIntro() {
+    const solo = introMode === 'solo';
+    introMode = ''; introDirty = false;
+    if (solo) { closeModal(); paintIntroRow(); return; }
+    renderStep();   // step 은 이미 끝 화면(totalSteps() + 1)
+  }
+  function openIntro() {
+    if (!me) { if (window.koausAuth && window.koausAuth.openAuthModal) window.koausAuth.openAuthModal(); return; }
+    mountModal();
+    editing = true; quick = false; single = false; unlocked = false; step = TOTAL_STEPS + 1;   // 끝 화면 취급(닫을 때 임시저장 안 함) — openPreview 와 같다
+    introMode = 'solo';
+    ovl.classList.remove('quick', 'done'); ovl.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    renderIntro();
+  }
+
   function blankDraft() {
     return {
       suburbs: [], radiusKm: 5, budgetMin: '0', budgetMax: '', moveIn: todayStr(), stay: '',
@@ -442,12 +580,18 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
     document.body.appendChild(ovl);
     ovl.addEventListener('click', e => {
       const nav = e.target.closest('[data-ksp-nav]');
+      // 12-03b: 선택 단계(4 / 4)에서 [건너뛰기](머리 버튼) · 바깥 클릭 = 건너뛰기 → 끝 화면(미리보기 · 활성화 스위치를 놓치지 않게)
+      if (introMode === 'step') { if (nav ? nav.dataset.kspNav === 'close' : e.target === ovl) leaveIntro(); return; }
       if (!nav) { if (e.target === ovl && !locked()) closeModal(); return; }
       if (nav.dataset.kspNav === 'close') { if (!locked()) closeModal(); }
       if (nav.dataset.kspNav === 'more') { const p = profile; closeModal(); setTimeout(() => openModal(p, { startStep: 4, flow: true }), 60); }
       if (nav.dataset.kspNav === 'back') { if (step > 1) { collect(); step--; renderStep(); } else if (!locked()) closeModal(); }
     });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && ovl.classList.contains('open') && !locked()) closeModal(); });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !ovl.classList.contains('open')) return;
+      if (introMode === 'step') { leaveIntro(); return; }   // 12-03b: 선택 단계에서 Esc = 건너뛰기
+      if (!locked()) closeModal();
+    });
   }
   // 짧은 등록(11-04b): 끝 화면 전까지는 닫을 수 없다 — 역할 고르면 무조건 하고 넘어가게(사용자 결정). 새로고침해도 임시저장(draft)으로 이어진다.
   let unlocked = false;   // 저장 실패로 잠금을 푼 상태
@@ -459,6 +603,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
     if (window.koausRequireCanPost && !window.koausRequireCanPost(me, window.koausAuth && window.koausAuth.openAuthModal, () => openModal(existing, opts))) return;
     if (!E()) { toast('잠시 후 다시 시도해 주십시오.'); return; }
     mountModal();
+    introMode = ''; introDirty = false;
     editing = !!existing;
     quick = !!(opts && opts.quick) && !existing; unlocked = false;
     single = !!(existing && opts && opts.startStep && !opts.flow);   // flow: 4단계부터 끝까지 이어서(상세 조건 추가)
@@ -478,6 +623,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
   }
   function closeModal() {
     if (!ovl) return;
+    introMode = ''; introDirty = false;
     if (step <= totalSteps() && !editing) { try { collect(); } catch (_) {} saveDraft(); }
     ovl.classList.remove('open');
     document.body.style.overflow = '';
@@ -486,7 +632,9 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
   function openPreview() {
     if (!profile || !E()) return;
     mountModal();
+    introMode = ''; introDirty = false;
     draft = fromProfile(profile); editing = true; quick = false; single = false; step = TOTAL_STEPS + 1;   // 끝 화면 취급(닫을 때 임시저장 안 함)
+    $('[data-ksp-nav="close"]', ovl).textContent = '닫기';
     ovl.classList.remove('quick'); ovl.classList.add('open', 'done');
     document.body.style.overflow = 'hidden';
     $('#kspStepLabel', ovl).textContent = '집주인이 보는 카드';
@@ -537,11 +685,14 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
   }
 
   function renderStep() {
+    if (introMode) { renderIntro(); return; }   // 12-03b: 문의 소개글 화면(선택 단계 · 내 프로필 [편집])
     const en = E();
     const body = $('#kspBody', ovl), foot = $('#kspFoot', ovl);
     const TS = totalSteps();
-    $('#kspStepLabel', ovl).textContent = step <= TS ? (single ? '프로필 수정' : (step + ' / ' + TS + (quick ? ' · 짧은 등록' : ''))) : '';
-    $('#kspProg', ovl).style.width = Math.min(100, Math.round((step - 1) / TS * 100)) + '%';
+    const SHOWN = quick ? TS + 1 : TS;   // 12-03b: 짧은 등록은 선택 단계(문의 소개글)까지 4단계로 센다
+    $('#kspStepLabel', ovl).textContent = step <= TS ? (single ? '프로필 수정' : (step + ' / ' + SHOWN + (quick ? ' · 짧은 등록' : ''))) : '';
+    $('#kspProg', ovl).style.width = Math.min(100, Math.round((step - 1) / SHOWN * 100)) + '%';
+    $('[data-ksp-nav="close"]', ovl).textContent = '닫기';
     ovl.classList.toggle('done', step > TS);   // 끝 화면: 진행 막대·아래 닫기 버튼 없음(머리의 닫기만)
     $('[data-ksp-nav="back"]', ovl).style.visibility = step > 1 && step <= TS ? 'visible' : 'hidden';
     $('[data-ksp-nav="close"]', ovl).style.visibility = (quick && !unlocked && step <= TS) ? 'hidden' : 'visible';   // 짧은 등록은 끝까지(11-04b)
@@ -877,6 +1028,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
       try { if (window.koausGeo && docs.pub.suburbs[0]) window.koausGeo.saveProfileCenter(docs.pub.suburbs[0]); } catch (_) {}   // 지도 첫 화면 기준
       await loadProfile(true);
       if (panelEl) rerenderCard();
+      if (quick && !editing) introMode = 'step';   // 12-03b: 끝 화면 전에 선택 단계(문의 소개글). 프로필은 이미 만들어졌다
       step = totalSteps() + 1; renderStep();
     } catch (e) {
       console.warn('[seeker-profile] 저장 실패', e);
