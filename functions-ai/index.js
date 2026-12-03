@@ -1,22 +1,24 @@
 'use strict';
 // ═══════════════════════════════════════════════════════════════════
-//  KoAus Cloud Functions · ai 코드베이스(2026-12-04a) — AI 도우미(사이트 이용 안내 챗봇)
+//  KoAus Cloud Functions · ai 코드베이스(2026-12-05a) — AI 도우미(사이트 이용 안내 챗봇)
 //  - 배포: npx firebase deploy --only functions:ai   (default · ext 코드베이스와 따로 배포된다)
 //  - 키: Anthropic API 키는 비밀 값 ANTHROPIC_API_KEY 로만 들어온다.
 //        넣기 · 바꾸기는 터미널에서만: npx firebase functions:secrets:set ANTHROPIC_API_KEY  (채팅 · 코드 · 로그에 적지 않는다)
 //        키를 바꾸면 이 코드베이스를 다시 배포해야 새 키를 읽는다.
 //  - 함수 하나: koausHelper(callable, 시드니 리전) — 화면은 public/koaus-helper.js
-//      받는 것 { q: 질문(500자), h: 앞 대화 [{ r: 'u' | 'a', t }] }  →  돌려주는 것 { text, handoff, flagged? }
-//      로그인 회원만 · App Check 필수. 회원을 막는 하루 한도는 없다(사용자 결정 12-03 밤) —
-//      회원마다 하루 처음 6개는 Fable 5.2, 그 뒤는 Haiku 5.5. 막는 것은 매크로뿐(core.js LIMITS).
-//      협박 · 폭력 글과 자해를 말하는 글은 AI 에 보내지 않고 정해 둔 글로 답한다(core.js screen).
-//  - 모델 · 지침 · 한도 · 판단은 core.js / knowledge.js 에 있다(시험: node test-helper.js).
+//      받는 것 { q: 질문(500자), h: 앞 대화 [{ r: 'u' | 'a', t }] }  →  돌려주는 것 { text, handoff, quick?, flagged?, lock? }
+//      로그인 회원만 · App Check 필수. 회원을 막는 하루 한도는 없다(사용자 결정 12-03 밤).
+//      질문이 지나가는 길(core.js): 가려내기(해치겠다는 글 · 폭력 낱말 · 자해 — AI 에 보내지 않는다) → 매크로 방지
+//        → 고르기(Haiku 5.5 가 버튼 답 여섯 개 가운데 맞는 것을 숫자로) → 그 밖은 Fable 5.2 (하루 6개 뒤 · 전체 300개 뒤는 Haiku 5.5).
+//      해치겠다는 글을 쓴 회원은 그날 직접 질문이 닫힌다(버튼과 운영자 문의만). 운영자 문의는 이 함수를 거치지 않는다(화면 → Formspree → 운영자 이메일).
+//  - 모델 · 지침 · 버튼 답 · 판단은 core.js / knowledge.js 에 있다(시험: node test-helper.js).
 //  - 저장하는 것: ai_usage/{uid} = { day, n, fn, flags, lastAt, bw, bn, total, flagTotal } · ai_usage/_all = { day, n, fn }
-//      · ai_usage/_m-YYYY-MM = { n, liteN, calls, in, out, cr, cw, lin, lout, lcr, lcw, flagSelf, flagThreat }(월별 합계 — l 로 시작하는 것은 Haiku 5.5 의 토큰)
+//      · ai_usage/_m-YYYY-MM = { n, quickN, liteN, routeN, calls, in, out, cr, cw, lin, lout, lcr, lcw, flagSelf, flagThreat, flagWord }
+//        (월별 합계 — l 로 시작하는 것은 Haiku 5.5 의 토큰. quickN: 버튼 답으로 끝난 질문 · routeN: 고르기 호출)
 //      질문 · 답의 내용은 저장하지 않는다. 로그에도 내용 · uid 를 남기지 않는다(토큰 수 · 걸린 시간 · 오류 종류만).
 //      화면에서는 ai_usage 를 읽거나 쓸 수 없다(firestore.rules 의 '그 외 모든 경로: 기본 거부').
 //  - 운영자 스위치(Firebase 콘솔에서 ai_usage/_all 문서에 손으로 넣는다 — 다시 배포하지 않아도 된다):
-//      off: true(직접 질문 전체 쉼 — 바로 답 버튼은 그대로) · lite: true(모두 Haiku 5.5)
+//      off: true(직접 질문 전체 쉼 — 버튼과 운영자 문의는 그대로) · lite: true(답을 모두 Haiku 5.5 로) · router: false(고르기를 건너뛴다)
 //      · capFableUser(회원마다 Fable 로 답하는 하루 개수, 기본 6) · capFableAll(사이트 전체, 기본 300) · capUserHard(기본 200) · capAllHard(기본 5,000)
 //  - 요금의 마지막 안전장치는 Claude 콘솔의 워크스페이스 월 한도다(platform.claude.com → Settings → Limits).
 // ═══════════════════════════════════════════════════════════════════
@@ -52,15 +54,24 @@ const store = {
     for (const k of Object.keys(fields)) if (fields[k]) o[k] = admin.firestore.FieldValue.increment(fields[k]);
     return admin.firestore().collection(COL).doc(id).set(o, { merge: true });
   },
-  refund(uid, day, main) {
+  fable(uid, day) {
     const db = admin.firestore();
     const ur = db.collection(COL).doc(uid), ar = db.collection(COL).doc('_all');
-    const back = (d) => { const o = { n: d.n - 1 }; if (main && d.fn > 0) o.fn = d.fn - 1; return o; };
     return db.runTransaction(async (t) => {
       const u = await t.get(ur), a = await t.get(ar);
       const ud = u.exists ? u.data() : null, ad = a.exists ? a.data() : null;
-      if (ud && ud.day === day && ud.n > 0) t.update(ur, Object.assign(back(ud), { total: Math.max(0, (ud.total || 1) - 1), bn: Math.max(0, (ud.bn || 1) - 1) }));
-      if (ad && ad.day === day && ad.n > 0) t.update(ar, back(ad));
+      if (ud && ud.day === day) t.update(ur, { fn: (typeof ud.fn === 'number' && ud.fn > 0 ? ud.fn : 0) + 1 });
+      if (ad && ad.day === day) t.update(ar, { fn: (typeof ad.fn === 'number' && ad.fn > 0 ? ad.fn : 0) + 1 });
+    });
+  },
+  refund(uid, day) {
+    const db = admin.firestore();
+    const ur = db.collection(COL).doc(uid), ar = db.collection(COL).doc('_all');
+    return db.runTransaction(async (t) => {
+      const u = await t.get(ur), a = await t.get(ar);
+      const ud = u.exists ? u.data() : null, ad = a.exists ? a.data() : null;
+      if (ud && ud.day === day && ud.n > 0) t.update(ur, { n: ud.n - 1, total: Math.max(0, (ud.total || 1) - 1), bn: Math.max(0, (ud.bn || 1) - 1) });
+      if (ad && ad.day === day && ad.n > 0) t.update(ar, { n: ad.n - 1 });
     });
   },
 };
@@ -80,7 +91,7 @@ exports.koausHelper = onCall({
       log: (level, obj) => logger[level]('koausHelper', obj),
     });
   } catch (e) {
-    if (e && e.koaus) throw new HttpsError(e.code, e.message);
+    if (e && e.koaus) throw (e.det ? new HttpsError(e.code, e.message, e.det) : new HttpsError(e.code, e.message));   // det: 화면에 알려 주는 것({ h, lock, off } — core.js DET)
     logger.error('koausHelper', { kind: 'internal', name: String((e && e.name) || '').slice(0, 60), code: String((e && e.code) || '').slice(0, 60) });
     throw new HttpsError('internal', core.MSG.busy);
   }

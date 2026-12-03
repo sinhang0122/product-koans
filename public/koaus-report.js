@@ -201,6 +201,26 @@
 
   window.koausReport = { open, close, CATEGORIES };
 
+  // ── 12-05a(사용자 지시 "비로그인은 아예 신고 차단이 없게 공유만 있게"): 로그인하지 않았으면 신고 버튼을 보이지 않는다 ──
+  //   · 모든 화면의 신고 버튼(.mini-report · .rea-report · #detailReportBtn · 프로필 보기의 [신고])을 여기 한 곳에서 숨긴다. 옆의 [공유]는 그대로 보인다.
+  //   · 로그인 상태를 알기 전에도 숨겨 둔다 — 로그인한 회원에게는 상태가 확인되는 대로(보통 1초 안) 나타난다.
+  //   · 차단은 로그인해야 들어가는 채팅 화면에만 있다. 눌려도 접수되지 않게 하는 것은 위 open() 의 확인과 규칙(reports.create — isSignedIn)이 맡는다.
+  (function () {
+    try {
+      var st = document.createElement('style');
+      st.id = 'koausReportGate';
+      st.textContent = 'html:not(.koaus-in) .mini-report,html:not(.koaus-in) .rea-report,html:not(.koaus-in) #detailReportBtn,html:not(.koaus-in) [data-kpd="report"]{display:none!important}';
+      (document.head || document.documentElement).appendChild(st);
+    } catch (_) {}
+    var setIn = function (u) { try { document.documentElement.classList.toggle('koaus-in', !!(u && u.uid)); } catch (_) {} };
+    var poll = function () { var look = function () { setIn(window.koausAuth && window.koausAuth.user); }; look(); setInterval(look, 1500); };   // 모듈을 불러오지 못한 화면 — 화면이 적어 두는 로그인 상태를 본다
+    try {
+      Promise.all([import('./koaus-appcheck-init.js'), import('https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js')])
+        .then(function (m) { m[1].onAuthStateChanged(m[1].getAuth(m[0].app), setIn); })
+        .catch(poll);
+    } catch (_) { poll(); }
+  })();
+
   // ── 글로벌 위임 click 핸들러 (지시 2/3) ─────────────────────────────────
   //   · 모든 페이지의 신고 트리거(.mini-report / .rea-report / #detailReportBtn) 통합.
   //   · 옛 페이지별 자체 모달이 currentDetailPost 등 누락 변수 의존으로 silent return
