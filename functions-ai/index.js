@@ -1,6 +1,6 @@
 'use strict';
 // ═══════════════════════════════════════════════════════════════════
-//  KoAus Cloud Functions · ai 코드베이스(2026-12-05a) — AI 도우미(사이트 이용 안내 챗봇)
+//  KoAus Cloud Functions · ai 코드베이스(2026-12-05a · 12-07a) — AI 도우미(사이트 이용 안내 챗봇)
 //  - 배포: npx firebase deploy --only functions:ai   (default · ext 코드베이스와 따로 배포된다)
 //  - 키: Anthropic API 키는 비밀 값 ANTHROPIC_API_KEY 로만 들어온다.
 //        넣기 · 바꾸기는 터미널에서만: npx firebase functions:secrets:set ANTHROPIC_API_KEY  (채팅 · 코드 · 로그에 적지 않는다)
@@ -31,6 +31,7 @@ const core = require('./core');
 if (!admin.apps.length) admin.initializeApp();
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 const COL = 'ai_usage';
+const RECENT = new Map();   // 가려낸 글의 매크로 방지(12-07a) — 이 인스턴스 안에서만 기억한다(core.js isRepeat · remember). 내용은 담지 않는다(uid → 시각 · 날짜)
 
 // API 클라이언트는 처음 부를 때 만든다(배포할 때 함수 목록을 읽는 단계에서는 키가 없다)
 let _client = null;
@@ -86,7 +87,7 @@ exports.koausHelper = onCall({
 }, async (request) => {
   try {
     return await core.handle({
-      auth: request.auth, data: request.data, store, client,
+      auth: request.auth, data: request.data, store, client, recent: RECENT,
       now: () => Date.now(),
       log: (level, obj) => logger[level]('koausHelper', obj),
     });

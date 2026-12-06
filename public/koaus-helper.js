@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════
-//  KoAus · AI 도우미 — 사이트 이용 안내 챗봇의 화면   (2026-12-05a)
+//  KoAus · AI 도우미 — 사이트 이용 안내 챗봇의 화면   (2026-12-05a · 12-07a: 봇 확인 토큰을 받는 순서)
 //  사용자 지시: "챗봇 이제 넣어줘 … 토큰을 어느정도는 아껴야하니까"(12-03 저녁) · "한도가 있으면 안된다 … 매크로 방지나 그런 거는 있어야"(12-03 밤)
 //    · "버튼 식 답들은 하이쿠로 정해지게 그 외의 답을 페이블로하자 … 해치겠다하면 저거 버튼만 나오게하고 그 외의 답들은 문의하기로
 //       … 문의하기 나오면 채팅창 나오게하게 채팅치면 ai로 가는게 아니라 내 문의하기 이메일로 바로 갈 수 있게"(12-03 늦은 밤)
@@ -378,27 +378,35 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
     try { localStorage.setItem(LS_MSG, JSON.stringify({ day, n: (d && d.day === day && typeof d.n === 'number' ? d.n : 0) + 1, last: Date.now() })); } catch (_) {}
   }
   // reCAPTCHA v3 토큰 — 문의하기 화면과 같은 확인(Formspree 가 운영자의 비밀 키로 검증한다). 받지 못하면 '' → 문의하기 화면으로 안내한다
-  //   문의하기 화면은 api.js?render=<키> 를 싣고 있어 execute(키) 가 된다. 다른 화면은 App Check 가 실은 api.js 에 보이지 않는 위젯을 하나 더 그려 쓴다.
+  //   토큰을 받는 길이 둘 있다: ① execute(키) — api.js?render=<키> 를 실은 화면(문의하기 화면)에서 된다
+  //                           ② 보이지 않는 위젯을 하나 그려 execute(위젯) — App Check 가 api.js 를 실어 둔 다른 화면에서 쓴다(App Check 가 쓰는 방식과 같다)
+  //   화면에 맞는 길을 먼저 해 보고, 5초 안에 토큰이 없으면 다른 길을 해 본다(한쪽이 답 없이 멈춰 있어도 기다리기만 하지 않게 — 12-07a).
   function rcToken() {
+    const str = t => (typeof t === 'string' ? t : '');
+    const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(''), ms))]);
+    const byKey = g => new Promise(r => {
+      try { const p = g.execute(RC_KEY, { action: RC_ACTION }); if (p && typeof p.then === 'function') p.then(t => r(str(t)), () => r('')); else r(''); } catch (_) { r(''); }
+    });
+    const byWidget = g => new Promise(r => {
+      try {
+        if (rcWidget === null) { const box = document.createElement('div'); box.style.display = 'none'; document.body.appendChild(box); rcWidget = g.render(box, { sitekey: RC_KEY, size: 'invisible' }); }
+        Promise.resolve(g.execute(rcWidget, { action: RC_ACTION })).then(t => r(str(t)), () => r(''));
+      } catch (_) { r(''); }
+    });
     return new Promise(resolve => {
       let done = false;
-      const fin = t => { if (done) return; done = true; clearTimeout(timer); resolve(typeof t === 'string' ? t : ''); };
-      const timer = setTimeout(() => fin(''), 12000);
-      const viaWidget = g => {
-        try {
-          if (rcWidget === null) { const box = document.createElement('div'); box.style.display = 'none'; document.body.appendChild(box); rcWidget = g.render(box, { sitekey: RC_KEY, size: 'invisible' }); }
-          Promise.resolve(g.execute(rcWidget, { action: RC_ACTION })).then(fin, () => fin(''));
-        } catch (_) { fin(''); }
-      };
+      const fin = t => { if (done) return; done = true; clearTimeout(timer); resolve(str(t)); };
+      const timer = setTimeout(() => fin(''), 15000);
       const run = () => {
         const g = window.grecaptcha;
         if (!g || typeof g.ready !== 'function') { fin(''); return; }
         try {
-          g.ready(() => {
-            let p = null;
-            try { p = g.execute(RC_KEY, { action: RC_ACTION }); } catch (_) { p = null; }
-            if (p && typeof p.then === 'function') p.then(t => { if (typeof t === 'string' && t) fin(t); else viaWidget(g); }, () => viaWidget(g));
-            else viaWidget(g);
+          g.ready(async () => {
+            let keyed = false; try { keyed = !!document.querySelector('script[src*="recaptcha/api.js?render=' + RC_KEY + '"]'); } catch (_) {}
+            const order = keyed ? [byKey, byWidget] : [byWidget, byKey];
+            let t = await within(order[0](g), 5000);
+            if (!t) t = await within(order[1](g), 5000);
+            fin(t);
           });
         } catch (_) { fin(''); }
       };

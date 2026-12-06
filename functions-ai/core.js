@@ -15,6 +15,9 @@
 //  · 운영자에게 넘길 일(handoff)과 답을 드리지 못한 경우에는 화면이 [운영자에게 글 남기기]를 보여 준다(그 글은 AI 가 아니라 문의하기 이메일로 간다).
 //  · 토큰을 아끼는 장치: 질문 500자 · 앞 대화 10개까지 · 답 2~5문장(지침) · 지침은 캐시 · 도구/검색 없음 · 추론 강도 low · 고르기는 생각을 끄고 출력 16토큰.
 //  · 질문 · 답의 내용은 어디에도 저장하지 않는다(횟수 · 토큰 수만). 로그에도 내용 · uid 를 적지 않는다.
+//  · 12-07a(배포 전 점검에서 막은 두 곳 — 화면에 보이는 것은 달라지지 않는다):
+//      앞 대화에 끼워 넣은 글(cleanHist) — 가려내기에 걸리는 글이 앞 대화의 질문 칸에 들어 있으면 그 칸은 AI 에 보내지 않는다.
+//      가려낸 글의 매크로 방지(isRepeat · remember) — 같은 회원이 2.5초 안에 잇달아 보낸 '가려낸 글'은 답만 같게 주고 기록(쓰기)은 건너뛴다.
 // ═══════════════════════════════════════════════════════════════════
 const { SYSTEM, QUICK, ROUTER_SYSTEM } = require('./knowledge');
 
@@ -109,6 +112,28 @@ function screen(q) {
   if (THREAT_RE.test(q)) return 'threat';
   if (BROAD_RE.test(q)) return 'word';
   return '';
+}
+
+// 앞 대화에 끼워 넣은 글(12-07a) — 화면은 가려내기에 걸린 글을 앞 대화로 보내지 않는다(걸린 글 · 버튼 답 · 답을 받지 못한 질문은 빼고 보낸다).
+//   그런 글이 앞 대화의 '질문' 칸에 들어 있으면 화면이 보낸 것이 아니다 → 그 칸만 빼고 AI 에 보낸다(이번 질문은 평소대로 받는다).
+//   답 칸은 보지 않는다 — AI 가 안내하면서 쓴 낱말(예: "협박을 받으면 000")에 걸리면 안 된다.
+const cleanHist = hist => hist.filter(m => !(m.role === 'user' && screen(m.text)));
+
+// 가려낸 글의 매크로 방지(12-07a) — 가려내기에 걸린 글은 AI 를 부르지 않아 요금이 들지 않지만, 기록(월별 합계 · 그날 닫기)에는 쓰기가 든다.
+//   매크로 방지(decideUsage)는 가려내기 뒤에 있어 이런 글에는 닿지 않는다(자해 안내는 "잠시 후 다시…"에 막히면 안 되므로 순서는 그대로 둔다).
+//   그래서: 같은 회원이 minGapMs 안에 잇달아 보낸 글이면 답은 똑같이 돌려주고 기록만 건너뛴다. 사람은 그렇게 빨리 적지 못한다 — 사람이 쓴 글은 전과 같이 모두 적힌다.
+//   recent: Map(uid → { at: 마지막으로 기록한 시각, lockDay: 그날 닫은 것을 기록한 날 }) — 함수 인스턴스 안에서만 기억한다(index.js 가 넘긴다. 없으면 건너뛰지 않는다).
+const RECENT_MAX = 2000;
+function isRepeat(recent, uid, kind, nowMs, day) {
+  const r = recent ? recent.get(uid) : null;
+  if (!r || nowMs < r.at || nowMs - r.at >= LIMITS.minGapMs) return false;
+  return kind !== 'threat' || r.lockDay === day;      // 해치겠다는 글은 그날 닫은 기록이 이미 있을 때만 건너뛴다(닫는 기록은 빠뜨리지 않는다)
+}
+function remember(recent, uid, kind, nowMs, day) {
+  if (!recent) return;
+  const r = recent.get(uid);
+  if (!r && recent.size >= RECENT_MAX) recent.clear();   // 메모리 — 넘으면 비우고 다시 시작한다
+  recent.set(uid, { at: nowMs, lockDay: kind === 'threat' ? day : (r ? r.lockDay : '') });
 }
 
 // 화면이 보낸 것: { q: 질문, h: [{ r: 'u' | 'a', t: 글 }] (없어도 됨) } — 화면은 믿지 않는다(길이 · 모양을 여기서 다시 본다)
@@ -276,7 +301,7 @@ const tokenFields = (used, counts, routeUsed) => {
   return f;
 };
 
-// ctx: { auth, data, store, client, now(), log(level, obj), routerTimeoutMs?(시험용) }
+// ctx: { auth, data, store, client, now(), log(level, obj), recent?(Map — 가려낸 글의 매크로 방지), routerTimeoutMs?(시험용) }
 //   store.tx(fn)             fn({ get(id) → 문서 내용 | null, set(id, 내용) }) — 한 번에 읽고 쓴다(ai_usage 안)
 //   store.bump(id, fields)   숫자 더하기(월별 합계 ai_usage/_m-YYYY-MM)
 //   store.fable(uid, day)    그날 Fable 로 답한 수 하나 올리기(회원 · 전체)
@@ -285,24 +310,41 @@ async function handle(ctx) {
   const { auth, data, store, client, now, log } = ctx;
   if (!auth || typeof auth.uid !== 'string' || !auth.uid) throw fail('unauthenticated', MSG.login);
   if (auth.uid[0] === '_' || auth.uid.indexOf('/') !== -1 || auth.uid.length > 128) throw fail('permission-denied', MSG.bad);   // '_' 로 시작하는 문서는 합계용(_all · _m-…)
-  const { q, hist } = parseInput(data);
+  const parsed = parseInput(data);
+  const q = parsed.q, hist = cleanHist(parsed.hist);
   const t0 = now();
-  const monthOf = () => '_m-' + sydneyDay(t0).slice(0, 7);
+  const today = sydneyDay(t0);
+  const monthOf = () => '_m-' + today.slice(0, 7);
+  const recent = ctx.recent instanceof Map ? ctx.recent : null;
+  // 가려낸 글을 잇달아 보낸 것인가(글자로 걸린 경우만 — 고르기를 거친 글은 이미 매크로 방지를 지나왔다). 아니면 기억해 두고 false
+  const again = (kind, routeUsed) => {
+    if (!routeUsed && isRepeat(recent, auth.uid, kind, t0, today)) return true;
+    remember(recent, auth.uid, kind, t0, today);
+    return false;
+  };
 
   const replySelf = async (routeUsed) => {
-    await store.bump(monthOf(), tokenFields(null, { flagSelf: 1 }, routeUsed)).catch(() => {});
-    log('info', { screen: 'self', by: routeUsed ? 'router' : 'screen', ms: now() - t0 });
+    if (!again('self', routeUsed)) {
+      await store.bump(monthOf(), tokenFields(null, { flagSelf: 1 }, routeUsed)).catch(() => {});
+      log('info', { screen: 'self', by: routeUsed ? 'router' : 'screen', ms: now() - t0 });
+    }
     return { text: MSG.self, handoff: false, flagged: 'self' };
   };
   const replyThreat = async (routeUsed) => {
-    const f = await store.tx(async (tx) => { const d = decideFlag(await tx.get(auth.uid), t0); tx.set(auth.uid, d.user); return d; });
-    await store.bump('_m-' + f.month, tokenFields(null, { flagThreat: 1 }, routeUsed)).catch(() => {});
-    log('warn', { screen: 'threat', by: routeUsed ? 'router' : 'screen', flags: f.user.flags, ms: now() - t0 });
+    if (!again('threat', routeUsed)) {
+      let f;
+      try { f = await store.tx(async (tx) => { const d = decideFlag(await tx.get(auth.uid), t0); tx.set(auth.uid, d.user); return d; }); }
+      catch (e) { if (recent) recent.delete(auth.uid); throw e; }      // 닫는 기록을 쓰지 못했으면 기억하지 않는다(다음 글에서 다시 적는다)
+      await store.bump('_m-' + f.month, tokenFields(null, { flagThreat: 1 }, routeUsed)).catch(() => {});
+      log('warn', { screen: 'threat', by: routeUsed ? 'router' : 'screen', flags: f.user.flags, ms: now() - t0 });
+    }
     return { text: MSG.threat, handoff: false, flagged: 'threat', lock: true };
   };
   const replyWord = async (routeUsed) => {
-    await store.bump(monthOf(), tokenFields(null, { flagWord: 1 }, routeUsed)).catch(() => {});
-    log('info', { screen: 'word', by: routeUsed ? 'router' : 'screen', ms: now() - t0 });
+    if (!again('word', routeUsed)) {
+      await store.bump(monthOf(), tokenFields(null, { flagWord: 1 }, routeUsed)).catch(() => {});
+      log('info', { screen: 'word', by: routeUsed ? 'router' : 'screen', ms: now() - t0 });
+    }
     return { text: MSG.word, handoff: true, flagged: 'word' };
   };
 
@@ -372,4 +414,4 @@ async function handle(ctx) {
   return { text: res.text, handoff: res.handoff };
 }
 
-module.exports = { MODEL, LITE_MODEL, ROUTER_MODEL, FALLBACK_MODEL, FALLBACK_WITHIN_MS, ROUTER_TIMEOUT_MS, EFFORT, LIMITS, MSG, DET, fail, sydneyDay, screen, parseInput, buildMessages, buildParams, buildRouterParams, readAnswer, routeQuick, askModel, mapApiError, decideUsage, decideFlag, tokenFields, handle };
+module.exports = { MODEL, LITE_MODEL, ROUTER_MODEL, FALLBACK_MODEL, FALLBACK_WITHIN_MS, ROUTER_TIMEOUT_MS, EFFORT, LIMITS, MSG, DET, fail, sydneyDay, screen, cleanHist, isRepeat, remember, parseInput, buildMessages, buildParams, buildRouterParams, readAnswer, routeQuick, askModel, mapApiError, decideUsage, decideFlag, tokenFields, handle };

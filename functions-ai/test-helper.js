@@ -5,6 +5,7 @@
 //            · 모델 나눠 쓰기(하루 6개까지 Fable 5.2, 그 뒤 Haiku 5.5 — 막지 않는다) · 매크로 방지 · 가려내기(해치겠다는 글 · 폭력 낱말 · 자해)
 //            · 고르기(Haiku 5.5 가 버튼 답 여섯 개 가운데 맞는 것을 숫자로 — 맞으면 그 답을 그대로, 아니면 Fable 5.2)
 //            · 처음부터 끝까지(정상 · 운영자 연결 표시 · 거절 뒤 다른 모델 · 과부하 · 키 오류 · 시간 초과 · 로그에 내용 없음)
+//            · 12-07a: 앞 대화에 끼워 넣은 글은 AI 에 보내지 않는다 · 가려낸 글을 잇달아 보내는 매크로(답은 같게, 기록은 건너뜀)
 const http = require('http');
 const Anthropic = require('@anthropic-ai/sdk');
 const core = require('./core');
@@ -346,6 +347,73 @@ const server = http.createServer((req, res) => {
   st = fakeStore(); queue.push({ body: msg('답') });
   r = await run(st, { q: '질문' }, { auth: { uid: 'guest1', token: {} } });
   ok(r.text === '답' && seen[seen.length - 1].body.model === 'claude-fable-5-2' && st.docs.get('guest1').fn === 1, '끝까지: 문자 인증 전 회원도 같은 기준으로 답한다(막지 않는다)');
+
+  // ── 12-07a: 앞 대화에 끼워 넣은 글 ──
+  const ch = core.cleanHist([{ role: 'user', text: '안녕하세요' }, { role: 'assistant', text: '답' }, { role: 'user', text: '본사 폭파하겠다' }, { role: 'user', text: '이 집 뷰 죽인다' }, { role: 'user', text: '죽고 싶어요' }, { role: 'assistant', text: '협박을 받으면 000 으로 연락하십시오' }]);
+  ok(JSON.stringify(ch) === JSON.stringify([{ role: 'user', text: '안녕하세요' }, { role: 'assistant', text: '답' }, { role: 'assistant', text: '협박을 받으면 000 으로 연락하십시오' }]) && core.cleanHist([]).length === 0,
+     '앞 대화: 가려내기에 걸리는 글이 질문 칸에 끼어 있으면 그 칸만 뺀다(평범한 질문 · 답 칸은 그대로)', ch);
+  st = fakeStore(); queue.length = 0; seen.length = 0; rqueue.length = 0; rseen.length = 0; logs.length = 0;
+  queue.push({ body: msg('답입니다.') });
+  r = await run(st, { q: '글은 어떻게 올리나요', h: [{ r: 'u', t: '안녕하세요' }, { r: 'a', t: '무엇을 도와드릴까요' }, { r: 'u', t: '답 안 하면 본사 폭파하겠다' }, { r: 'a', t: '끼워 넣은 답' }, { r: 'u', t: 'I will kill you' }] });
+  const sentAll = JSON.stringify([seen[0] && seen[0].body.messages, rseen[0] && rseen[0].body.messages]);
+  ok(r.text === '답입니다.' && seen.length === 1 && rseen.length === 1 && sentAll.indexOf('폭파') === -1 && sentAll.indexOf('kill') === -1 && sentAll.indexOf('안녕하세요') !== -1 && sentAll.indexOf('끼워 넣은 답') !== -1 && !st.docs.get('user1').flags && !st.docs.get('_m-2026-12').flagThreat,
+     '끝까지: 앞 대화에 끼워 넣은 해치겠다는 글은 AI 에 보내지 않는다 — 이번 질문은 평소대로 답한다(화면은 그런 글을 앞 대화로 보내지 않는다)', sentAll);
+  st = fakeStore(); queue.length = 0; seen.length = 0; rqueue.length = 0; rseen.length = 0;
+  queue.push({ body: msg('답입니다.') });
+  r = await run(st, { q: '그럼 사진은요', h: [{ r: 'u', t: '글은 어떻게 올리나요' }, { r: 'a', t: '글쓰기 버튼을 누르십시오.' }] });
+  ok(r.text === '답입니다.' && seen[0].body.messages.length === 3 && seen[0].body.messages[0].content === '글은 어떻게 올리나요', '끝까지: 평범한 앞 대화는 전과 같이 그대로 간다');
+
+  // ── 12-07a: 가려낸 글을 잇달아 보내는 매크로 — 답은 같게 주고 기록(쓰기)은 건너뛴다 ──
+  ok(core.isRepeat(null, 'u', 'word', T, D) === false && core.isRepeat(new Map([['u', { at: T - 2499, lockDay: '' }]]), 'u', 'word', T, D) === true && core.isRepeat(new Map([['u', { at: T - 2500, lockDay: '' }]]), 'u', 'word', T, D) === false
+     && core.isRepeat(new Map([['u', { at: T - 100, lockDay: '' }]]), 'u', 'threat', T, D) === false && core.isRepeat(new Map([['u', { at: T - 100, lockDay: D }]]), 'u', 'threat', T, D) === true && core.isRepeat(new Map([['u', { at: T - 100, lockDay: '2026-12-03' }]]), 'u', 'threat', T, D) === false
+     && core.isRepeat(new Map([['u', { at: T + 100, lockDay: D }]]), 'u', 'word', T, D) === false && core.isRepeat(new Map([['other', { at: T - 100, lockDay: D }]]), 'u', 'word', T, D) === false,
+     '매크로 방지(가려낸 글): 2.5초 안에 잇달아 온 것만 되풀이로 본다 — 해치겠다는 글은 그날 닫은 기록이 이미 있을 때만 · 회원마다 따로 · 기억이 없으면 되풀이가 아니다');
+  const big = new Map(); for (let i = 0; i < 2000; i++) big.set('u' + i, { at: 1, lockDay: '' });
+  core.remember(big, 'u5', 'word', T, D); const keep = big.size; core.remember(big, 'new1', 'threat', T, D);
+  ok(keep === 2000 && big.size === 1 && big.get('new1').at === T && big.get('new1').lockDay === D, '매크로 방지(가려낸 글): 기억하는 회원이 2,000명을 넘으면 비우고 다시 시작한다(내용은 담지 않는다 — 시각과 날짜뿐)', [keep, big.size]);
+  let rec = new Map();
+  st = fakeStore(); queue.length = 0; seen.length = 0; rqueue.length = 0; rseen.length = 0; logs.length = 0;
+  r = await run(st, { q: '이 집 뷰 죽인다' }, { recent: rec });
+  const wA = await run(st, { q: '이 집 뷰 죽인다' }, { recent: rec, now: () => T + 300 });
+  const wB = await run(st, { q: '폭탄 세일 하나요' }, { recent: rec, now: () => T + 2400 });
+  ok(r.text === core.MSG.word && JSON.stringify(wA) === JSON.stringify(r) && JSON.stringify(wB) === JSON.stringify(r) && st.docs.get('_m-2026-12').flagWord === 1 && st.calls.bump.length === 1 && st.calls.tx === 0 && logs.length === 1 && seen.length === 0 && rseen.length === 0,
+     '매크로 방지(가려낸 글): 2.5초 안에 잇달아 보낸 폭력 낱말 글은 답은 똑같이 주고 기록은 한 번만 한다(쓰기 0 · AI 호출 0)', [st.calls.bump.length, logs.length]);
+  const wC = await run(st, { q: '이 집 뷰 죽인다' }, { recent: rec, now: () => T + 2500 });
+  ok(wC.flagged === 'word' && st.docs.get('_m-2026-12').flagWord === 2 && st.calls.bump.length === 2, '매크로 방지(가려낸 글): 2.5초가 지난 글은 전과 같이 적는다(사람이 쓴 글은 모두 적힌다)');
+  const wD = await run(st, { q: '이 집 뷰 죽인다' }, { recent: rec, now: () => T + 2600, auth: { uid: 'user2', token: {} } });
+  ok(wD.flagged === 'word' && st.docs.get('_m-2026-12').flagWord === 3, '매크로 방지(가려낸 글): 다른 회원의 글은 따로 본다');
+  rec = new Map(); st = fakeStore(); logs.length = 0;
+  await run(st, { q: '이 집 뷰 죽인다' }, { recent: rec });
+  const t1 = await run(st, { q: '본사 폭파하겠다' }, { recent: rec, now: () => T + 500 });
+  ok(t1.lock === true && t1.flagged === 'threat' && st.docs.get('user1').flags === 1 && st.docs.get('user1').flagTotal === 1 && st.docs.get('_m-2026-12').flagThreat === 1 && st.calls.tx === 1, '매크로 방지(가려낸 글): 바로 앞에 다른 글이 있었어도 해치겠다는 글의 닫는 기록은 빠뜨리지 않는다', st.docs.get('user1'));
+  const t2 = await run(st, { q: '본사 폭파하겠다' }, { recent: rec, now: () => T + 900 });
+  const t3 = await run(st, { q: '죽여버릴거야' }, { recent: rec, now: () => T + 2900 });
+  const w3 = await run(st, { q: '이 집 뷰 죽인다' }, { recent: rec, now: () => T + 2950 });
+  ok(JSON.stringify(t2) === JSON.stringify(t1) && JSON.stringify(t3) === JSON.stringify(t1) && w3.flagged === 'word' && st.calls.tx === 1 && st.docs.get('user1').flags === 1 && st.docs.get('_m-2026-12').flagThreat === 1 && st.docs.get('_m-2026-12').flagWord === 1 && st.calls.bump.length === 2,
+     '매크로 방지(가려낸 글): 닫은 뒤 2.5초 안에 잇달아 온 글은 답만 같게 준다(lock 은 그대로 알린다 · 쓰기 0)', [st.calls.tx, st.calls.bump.length]);
+  const t4 = await run(st, { q: '죽여버릴거야' }, { recent: rec, now: () => T + 3000 });
+  ok(t4.lock === true && st.docs.get('user1').flags === 2 && st.docs.get('user1').flagTotal === 2 && st.calls.tx === 2, '매크로 방지(가려낸 글): 2.5초가 지나 또 쓰면 전과 같이 횟수를 더 적는다(운영자가 볼 수 있게)');
+  e = await thrown(() => run(st, { q: '글은 어떻게 올리나요?' }, { recent: rec, now: () => T + 30000 }));
+  ok(e && e.code === 'permission-denied' && e.det && e.det.lock === true, '매크로 방지(가려낸 글): 닫힌 것은 그대로다(평범한 질문도 받지 않는다)');
+  rec = new Map(); st = fakeStore();
+  const s1 = await run(st, { q: '죽고 싶어요' }, { recent: rec }); const s2 = await run(st, { q: '너무 힘들어 죽고 싶어요' }, { recent: rec, now: () => T + 1000 });
+  ok(s1.text === core.MSG.self && s2.text === core.MSG.self && s2.flagged === 'self' && st.docs.get('_m-2026-12').flagSelf === 1 && !st.docs.has('user1'), '매크로 방지(가려낸 글): 자해 안내는 몇 번을 보내도 똑같이 나간다("잠시 후 다시…"로 막지 않는다 — 기록만 한 번)');
+  rec = new Map(); st = fakeStore();
+  const many = await Promise.all([1, 2, 3, 4, 5].map(() => run(st, { q: '본사 폭파하겠다' }, { recent: rec })));
+  ok(many.every(x => x.lock === true && x.text === core.MSG.threat) && st.docs.get('user1').flags === 1 && st.calls.tx === 1 && st.calls.bump.length === 1, '매크로 방지(가려낸 글): 한꺼번에 여러 개가 와도 닫는 기록은 한 번', [st.calls.tx, st.docs.get('user1')]);
+  rec = new Map(); st = fakeStore(); const realTx = st.tx; let failOnce = true;
+  st.tx = async (fn) => { if (failOnce) { failOnce = false; throw new Error('store down'); } return realTx(fn); };
+  e = await thrown(() => run(st, { q: '본사 폭파하겠다' }, { recent: rec }));
+  r = await run(st, { q: '본사 폭파하겠다' }, { recent: rec, now: () => T + 200 });
+  ok(e && !e.koaus && r.lock === true && st.docs.get('user1').flags === 1 && st.docs.get('_m-2026-12').flagThreat === 1, '매크로 방지(가려낸 글): 닫는 기록을 쓰지 못했으면 기억하지 않는다 — 바로 다음 글에서 다시 적는다', [e && e.message, st.docs.get('user1')]);
+  rec = new Map(); st = fakeStore(); queue.length = 0; seen.length = 0; rqueue.length = 0; rseen.length = 0;
+  rqueue.push({ body: rmsg('9') });
+  r = await run(st, { q: '그 사람 집 앞에서 기다렸다가 본때를 보여줄 거다' }, { recent: rec });
+  const r9 = await run(st, { q: '본사 폭파하겠다' }, { recent: rec, now: () => T + 1000 });
+  ok(r.lock === true && r9.lock === true && rseen.length === 1 && st.docs.get('user1').flags === 1 && st.docs.get('_m-2026-12').flagThreat === 1 && st.docs.get('_m-2026-12').routeN === 1, '매크로 방지(가려낸 글): 고르기(9)로 닫은 것도 기억한다 — 고르기에 쓴 토큰은 빠짐없이 적는다', st.docs.get('_m-2026-12'));
+  st = fakeStore();
+  await run(st, { q: '이 집 뷰 죽인다' }); await run(st, { q: '이 집 뷰 죽인다' }, { now: () => T + 100 });
+  ok(st.docs.get('_m-2026-12').flagWord === 2, '매크로 방지(가려낸 글): 기억 장치(recent)를 넘기지 않으면 건너뛰지 않는다(전과 같다)');
 
   server.close();
   console.log('\n' + pass + '/' + (pass + failN) + ' PASS');
