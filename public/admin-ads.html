@@ -147,7 +147,7 @@
 <div id="cfgView" class="center" style="display:none">
   <div class="box">
     <h1>Firebase 설정이 필요해요</h1>
-    <p>이 파일 위쪽 <code>firebaseConfig</code> 와 <code>ADMIN_EMAILS</code> 를 먼저 채워주세요.</p>
+    <p>이 파일 위쪽 <code>firebaseConfig</code> 를 먼저 채워주세요.</p>
     <div class="alert bad">파이어베이스 콘솔 → 프로젝트 설정 → "내 앱"의 웹 앱 구성(SDK setup and configuration)에서 복사할 수 있습니다.</div>
   </div>
 </div>
@@ -271,7 +271,7 @@ const firebaseConfig = {
   appId:             "1:663988594088:web:ef30c2fd557407b00b299d",
   measurementId:     "G-DERZ9MTKPL"
 };
-const ADMIN_EMAILS = ["sinhang0122@gmail.com"];   // 사용자 명시 — sinhang0122 단독 운영자
+// 12-10a: 관리자 판정은 계정의 관리자 표시(custom claim admin)만 본다 — 이 파일에 이메일을 적지 않는다.
 /* ========================================================================== */
 
 let db, auth, storage;
@@ -299,21 +299,34 @@ function configFilled(){ return firebaseConfig.apiKey && firebaseConfig.apiKey.i
   auth.onAuthStateChanged(function(user){
     if (!user){ show('lockView'); $('lockTitle').textContent='관리자 로그인'; $('lockMsg').textContent='등록된 관리자 Google 계정으로 로그인하세요.'; $('who').innerHTML=''; return; }
     var email = (user.email||'').toLowerCase();
-    var ok = ADMIN_EMAILS.map(function(e){return e.toLowerCase();}).indexOf(email) !== -1;
-    if (!ok){
-      show('lockView');
-      $('lockTitle').textContent='접근 권한 없음';
-      $('lockMsg').textContent = email + ' 계정은 관리자가 아닙니다.';
-      $('who').innerHTML = '<span>'+email+'</span><button class="btn" id="soBtn">로그아웃</button>';
+    // 12-10a: 관리자 표시(custom claim admin)만 본다. 새 토큰을 받지 못하면 갖고 있는 토큰으로 한 번 더 본다.
+    function claimOf(force){ return user.getIdTokenResult(force).then(function(t){ return !!(t.claims && t.claims.admin === true); }); }
+    function stale(){ return !auth.currentUser || auth.currentUser.uid !== user.uid; }   // 그사이 로그아웃 · 계정 전환
+    function whoRow(){
+      $('who').innerHTML = '<span>'+esc(email)+'</span><button class="btn" id="soBtn">로그아웃</button>';
       $('soBtn').onclick = function(){ auth.signOut(); };
-      return;
     }
-    $('who').innerHTML = '<span>'+email+'</span><button class="btn" id="soBtn">로그아웃</button>';
-    $('soBtn').onclick = function(){ auth.signOut(); };
-    show('appView');
-    hbBuildTabs();
-    hbSelect('all');
-    hbLoad();
+    claimOf(true).catch(function(){ return claimOf(false); }).then(function(ok){
+      if (stale()) return;
+      if (!ok){
+        show('lockView');
+        $('lockTitle').textContent='접근 권한 없음';
+        $('lockMsg').textContent = email + ' 계정은 관리자가 아닙니다.';
+        whoRow();
+        return;
+      }
+      whoRow();
+      show('appView');
+      hbBuildTabs();
+      hbSelect('all');
+      hbLoad();
+    }, function(){
+      if (stale()) return;
+      show('lockView');
+      $('lockTitle').textContent='권한 확인 실패';
+      $('lockMsg').textContent='관리자 권한을 확인하지 못했습니다. 연결을 확인한 뒤 새로고침해 주십시오.';
+      whoRow();
+    });
   });
 })();
 

@@ -942,11 +942,13 @@
         try {
           // 운영자는 타인 글도 삭제 가능 → forceDelete, 작성자 본인 글은 selfDelete.
           //  · admin 판정은 koausIsAdmin(admin-mark 비동기)에만 의존하면 인식 실패 시 selfDelete 로
-          //    가 "본인 글만" 거부 → 로그인 이메일 직접 체크를 OR 로 추가(타이밍 무관).
-          //    (firestore rules isAdmin() 도 email==sinhang0122 허용 → forceDelete 통과.)
-          const _ADMIN = ['sinhang0122@gmail.com'];
-          const _email = ((window.koausAuth && window.koausAuth.user && window.koausAuth.user.email) || '').toLowerCase();
-          const _isAdmin = (window.koausRbac.isAdmin && window.koausRbac.isAdmin()) || _ADMIN.includes(_email);
+          //    가 "본인 글만" 거부 → 12-10a: 로그인한 계정의 관리자 표시(custom claim)를 직접 본다(타이밍 무관 · 이메일을 적지 않는다).
+          let _claim = false;
+          try {
+            const _u = window.koausAuth && window.koausAuth.user;
+            if (_u && typeof _u.getIdTokenResult === 'function') { const _t = await _u.getIdTokenResult(); _claim = !!(_t.claims && _t.claims.admin === true); }
+          } catch (_) {}
+          const _isAdmin = (window.koausRbac.isAdmin && window.koausRbac.isAdmin()) || _claim;
           await (_isAdmin ? window.koausRbac.forceDelete : window.koausRbac.selfDelete)(_col, String(fsDocId));
         } catch (e) {
           alert('삭제 실패: ' + (e && e.code === 'permission-denied' ? '본인 글만 삭제할 수 있습니다.' : (e && (e.code || e.message) || e)));

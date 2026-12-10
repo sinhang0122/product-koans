@@ -24,11 +24,7 @@ const firebaseConfig = {
   appId: '1:663988594088:web:ef30c2fd557407b00b299d',
 };
 
-// admin.html 의 ADMIN_EMAILS 와 동기화 — Firestore rules 의 isAdmin() 과도 일치
-// 사용자 명시: sinhang0122 단독 운영자 (koaus.official 권한 제거 — mailto 연락처는 별개)
-const ADMIN_EMAILS = [
-  'sinhang0122@gmail.com',
-];
+// 12-10a: 관리자 판정은 계정의 관리자 표시(custom claim admin)만 본다 — 화면 파일에는 이메일을 적지 않는다.
 
 // ── 페이지 진입 즉시 sessionStorage 1차 체크 (Firebase 로딩 전 튕김 방지) ──
 //  · admin.html 로그인 성공 시 3개 키 동시 저장 — 1순위 부트 패스포트
@@ -45,7 +41,7 @@ function readAdminCache() {
     flag = sessionStorage.getItem('isAdmin') === 'true'
         || sessionStorage.getItem('isAdminLoggedIn') === 'true';
   } catch (_) {}
-  return { email, flag, isCachedAdmin: flag || (!!email && ADMIN_EMAILS.includes(email)) };
+  return { email, flag, isCachedAdmin: flag };
 }
 function clearAdminCache() {
   try { sessionStorage.removeItem('koaus-admin'); } catch (_) {}
@@ -583,18 +579,19 @@ onAuthStateChanged(auth, async user => {
     }
     const email = (user.email || '').toLowerCase();
     setAdminEmail(email);
-    const isAdminEmail = ADMIN_EMAILS.includes(email);
-    // 화이트리스트 운영자는 claim 조회(아래 await)를 기다리지 않고 즉시 동기 set.
-    //  · getIdTokenResult 지연/실패 시에도 koausIsAdmin=true 유지 → mypage 가 forceDelete 로 가서
-    //    uid 다른 글(운영자 삭제)도 정상 삭제. 캐시도 미리 써 둬 아래 outer catch 가 못 내림.
-    setAdminFlag(isAdminEmail);
-    if (isAdminEmail) writeAdminCache(email);
-    let isAdminClaim = false;
+    // 12-10a: 관리자 표시(custom claim)만 본다. 표시를 확인하지 못했을 때(토큰 조회 실패)는
+    //  이 탭에서 이미 관리자로 확인된 적이 있으면(캐시) 그대로 두고, 없으면 일반 회원으로 둔다.
+    let isAdminClaim = false, claimKnown = false;
     try {
       const t = await user.getIdTokenResult();
-      isAdminClaim = !!(t.claims && t.claims.admin === true);
+      isAdminClaim = !!(t.claims && t.claims.admin === true); claimKnown = true;
     } catch (_) {}
-    const isAdmin = isAdminEmail || isAdminClaim;   // claim 으로 보강 (||=)
+    if (!claimKnown) {
+      setAdminFlag(readAdminCache().isCachedAdmin);
+      if (window.koausIsAdmin) setTimeout(injectCardActions, 100);
+      return;
+    }
+    const isAdmin = isAdminClaim;
     setAdminFlag(isAdmin);
     if (isAdmin) writeAdminCache(email);
     else clearAdminCache();

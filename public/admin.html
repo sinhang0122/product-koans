@@ -939,12 +939,7 @@
       }
     }
 
-    // 관리자 화이트리스트 — admin-mark.js / firestore.rules 의 isAdmin() 과 동기화.
-    //  · TDZ 회피 위해 fast-path / onAuthStateChanged 보다 먼저 정의.
-    const ADMIN_EMAILS = [
-      'sinhang0122@gmail.com',  // 운영자 본인 (사용자 명시 단독 운영자)
-      // koaus.official@gmail.com 권한 제거 — mailto 운영 연락처(terms/privacy)는 별개 채널 보존
-    ];
+    // 12-10a: 관리자 판정은 계정의 관리자 표시(custom claim admin)만 본다 — 화면 파일에는 이메일을 적지 않는다.
 
     // 관리자 인증: Firebase Custom Claims {admin: true} 보유 여부로 검증
     // (setCustomUserClaims는 Admin SDK(setAdmin.js)로만 부여 가능 — 클라이언트 위변조 불가)
@@ -979,7 +974,7 @@
         const flag  = sessionStorage.getItem('isAdmin') === 'true'
                    || sessionStorage.getItem('isAdminLoggedIn') === 'true';
         const email = (sessionStorage.getItem('koaus-admin') || '').toLowerCase();
-        if (flag || (email && ADMIN_EMAILS.includes(email))) {
+        if (flag) {
           gateEl.style.display = 'none';
           mainEl.style.display = '';
           if (whoEl && email) whoEl.textContent = email;
@@ -1032,10 +1027,9 @@
       location.replace('index.html');
     });
 
-    // ── 인증 상태 가드 (이메일 화이트리스트 + Custom Claims 이중 검증) ──
-    //  · Primary: ADMIN_EMAILS 목록 (위에서 정의 — fast-path 와 동일 인스턴스).
-    //  · Secondary: token.claims.admin === true (setAdmin.js 로 부여된 custom claim).
-    //  · 둘 중 하나라도 만족하면 admin 으로 인정 (운영 편의 + Admin SDK 의존도 감소).
+    // ── 인증 상태 가드 (12-10a: 관리자 표시만 본다) ──
+    //  · token.claims.admin === true (관리자 표시 — Admin SDK 로만 붙일 수 있다) 인 계정만 admin.
+    //  · 표시를 확인하지 못했을 때(연결 문제)는 내쫓지 않고 잠금 화면에 안내만 한다.
     //  · 그 외 (비로그인 / 일반 사용자) → 알림 후 index.html 강제 리다이렉트.
     let _redirecting = false;
     async function denyAndRedirect(reason) {
@@ -1056,7 +1050,7 @@
         const flag  = sessionStorage.getItem('isAdmin') === 'true'
                    || sessionStorage.getItem('isAdminLoggedIn') === 'true';
         const email = (sessionStorage.getItem('koaus-admin') || '').toLowerCase();
-        return flag || (email && ADMIN_EMAILS.includes(email));
+        return flag;
       } catch (_) { return false; }
     }
     // ── 인증 가드 (튕김 방지: 첫 user=null 발화는 sessionStorage 캐시 grace) ──
@@ -1096,18 +1090,25 @@
         }
         // user 도착 — grace 타이머 취소
         if (_adminGraceTimer) { clearTimeout(_adminGraceTimer); _adminGraceTimer = null; }
-        // 1) 이메일 화이트리스트 (최우선) — 빠른 경로
+        // 12-10a: 관리자 표시(custom claim)만 본다. 새 토큰을 받지 못하면 갖고 있는 토큰으로 한 번 더 본다.
         const email = (user.email || '').toLowerCase();
-        const isAdminEmail = ADMIN_EMAILS.includes(email);
-        let isAdminClaim = false;
-        // 2) Custom Claim 검증 (네트워크 토큰 갱신 — 실패해도 화이트리스트 통과 시 OK)
+        let isAdminClaim = false, claimKnown = false;
         try {
           const tokenResult = await user.getIdTokenResult(true);
-          isAdminClaim = !!(tokenResult.claims && tokenResult.claims.admin === true);
+          isAdminClaim = !!(tokenResult.claims && tokenResult.claims.admin === true); claimKnown = true;
         } catch (tokErr) {
-          console.warn('[admin] 토큰 갱신 실패 — 화이트리스트로 fallback', tokErr);
+          console.warn('[admin] 토큰 갱신 실패 — 갖고 있는 토큰으로 확인', tokErr);
+          try {
+            const cached = await user.getIdTokenResult();
+            isAdminClaim = !!(cached.claims && cached.claims.admin === true); claimKnown = true;
+          } catch (_) {}
         }
-        if (isAdminEmail || isAdminClaim) {
+        if (!claimKnown) {
+          // 연결 문제로 표시를 확인하지 못함 — 로그아웃시키지 않고 안내만 한다
+          showLocked('관리자 권한을 확인하지 못했습니다. 연결을 확인한 뒤 새로고침해 주십시오.');
+          return;
+        }
+        if (isAdminClaim) {
           // 다른 페이지 fast-path 캐시 3중 동기화 — 페이지 이동 시 admin-mark.js 가 즉시 인지
           try {
             sessionStorage.setItem('koaus-admin', email);
@@ -1121,7 +1122,7 @@
             sessionStorage.removeItem('isAdminLoggedIn');
             sessionStorage.removeItem('isAdmin');
           } catch (_) {}
-          denyAndRedirect(`권한 없음 — email='${email}' (whitelist:${isAdminEmail}, claim:${isAdminClaim})`);
+          denyAndRedirect(`권한 없음 (claim:${isAdminClaim})`);
         }
       } catch (e) {
         console.error('[admin] 인증 콜백 실패 — 안전망으로 로그인 폼 표시', e);
@@ -1843,7 +1844,7 @@
       }
       // 강제 삭제 — 보드 UI 유무와 무관하게 운영자가 조회한 글(본인·친구 글 다)을 영구 삭제.
       //   · col/docId 는 위 getDoc 조회에서 확보한 값 그대로 재사용.
-      //   · admin.html 은 koausIsAdmin set + rules isAdmin(email==sinhang0122) 허용 → forceDelete 통과.
+      //   · admin.html 은 koausIsAdmin set + rules isAdmin() 허용 → forceDelete 통과.
       const delBtn = document.createElement('button');
       delBtn.type = 'button'; delBtn.textContent = '강제 삭제';
       delBtn.className = 'mt-3 ml-2 bg-gray-800 hover:bg-black text-white font-bold py-2 px-4 rounded-lg text-sm';
