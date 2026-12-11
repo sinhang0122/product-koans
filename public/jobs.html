@@ -85,7 +85,7 @@
   <script type="module" src="koaus-phone-auth.js"></script>
   <script type="module" src="koaus-acct.js?v=1203a"></script>
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
-  <script type="module" src="koaus-ext.js?v=1128e"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
+  <script type="module" src="koaus-ext.js?v=1211a"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
   <script src="koaus-enums.js" defer></script>   <!-- 11-04: 값 목록(업종·비자 등) — 일 구해요 프로필 -->
   <script src="koaus-geo.js" defer></script>   <!-- 11-04: 동네 검색 공통(Maps JS, 한글·영문·우편번호) -->
   <script src="koaus-area.js?v=1127b" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
@@ -1949,16 +1949,20 @@
         if (areaBounds) {
           if (!(p.lat && p.lng) || !areaBounds.contains({ lat:p.lat, lng:p.lng })) return false;
         }
-        if (activeFilter.empType  && p.empType  !== activeFilter.empType)  return false;
+        const fx = (p.ext && p.fx) ? p.fx : null;   // 12-11a: 가져온 글은 글자에서 읽은 값(koaus-ext.js derive) — 근무 형태 · 시급 · 세컨/써드
+        if (activeFilter.empType  && (fx ? !(fx.emp || []).includes(activeFilter.empType) : p.empType !== activeFilter.empType))  return false;
         if (activeFilter.minPay) {
+          if (fx) { if ((activeFilter.payUnit && activeFilter.payUnit !== 'hour') || !fx.payHour || fx.payHour < activeFilter.minPay) return false; }
+          else {
           if (!p.payAmount || p.payAmount < activeFilter.minPay) return false;
           if (activeFilter.payUnit && p.payUnit !== activeFilter.payUnit)  return false;
+          }
         }
         // 세컨/써드 비자 필터 — 체크 시 visaEligible truthy 글만
         //   타입 안전: localStorage 직렬화 후 boolean/string('true')/숫자(1) 어떤 형태든 truthy 처리
         //   옛 글은 visaEligible 필드 부재(undefined) → Boolean(undefined) === false → 제외 (정상)
         if (activeFilter.visaEligible) {
-          const v = p.visaEligible;
+          const v = fx ? fx.visa : p.visaEligible;
           const isOn = v === true || v === 'true' || v === 1 || v === '1';
           if (!isOn) return false;
         }

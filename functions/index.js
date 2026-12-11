@@ -174,6 +174,8 @@ exports.releaseRecycledPhone = onCall(CALL_OPTS, async (request) => {
 //  · ② 채팅: chats/{id}/messages 생성 → 받는 쪽 users/{uid}.notify (없으면 instant) — 대화당 한 통(읽기 전까지 재발송 없음),
 //      10m/30m/1h/2h/5h 는 sendAfter 뒤 아직 안 읽었을 때만, daily 는 정해진 시각(hh:mm, 시드니) 한 통, off 는 안 보냄.
 //  · 수신거부: 메일 하단 링크(mailUnsub?u=uid&k=kind&t=HMAC) — 로그인 없이 그 종류 알림을 끈다. List-Unsubscribe 헤더도 같이.
+//  · 12-11a: 링크의 비밀값은 mail_meta/unsub(메일 키와 따로) · 받는 주소는 언제나 로그인 이메일 · 정지/탈퇴 신청 계정에는 안 보냄 ·
+//    '5건 이상 모이면'은 사흘이 지나면 모인 만큼 보냄(mailPump 08:00). 시험할 때만(KOAUS_TEST=1) exports._t 에 내부 함수를 내놓는다.
 //  · 회원 공지(미등록 회원 포함)는 Resend 대시보드 Broadcasts 로 — syncResendAudience(관리자 callable)가 회원 목록을 오디언스로 동기화.
 //  · 클라이언트는 mail_queue/mail_digest/mail_meta 를 읽고 쓸 수 없다(rules 에 match 없음 = 전부 거부). 이 파일만 Admin SDK 로 접근.
 // ════════════════════════════════════════════════════════════════════
@@ -187,6 +189,7 @@ const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const MAIL_FROM = defineString('MAIL_FROM', { default: 'KoAus <noreply@mail.koaus.com.au>' });
 const SITE = 'https://koaus.com.au';
 const DAILY_CAP = 95;                 // Resend 무료 100통/일 — 여유 5통
+const STALE_DAYS = 3;                 // 12-11a: '5건 이상 모이면' — 5건이 안 모여도 이만큼 지나면 모인 만큼 보낸다
 const TZ = 'Australia/Sydney';
 const REGION = 'australia-southeast1';
 const db = () => admin.firestore();
@@ -205,8 +208,38 @@ function sydney(d) {   // {ymd:'2026-10-19', hm:'08:30'}
   const g = t => (p.find(x => x.type === t) || {}).value || '';
   return { ymd: `${g('year')}-${g('month')}-${g('day')}`, hm: `${g('hour')}:${g('minute')}` };
 }
+// 12-11a: 수신거부 링크의 비밀값은 메일 키와 따로 둔다 — 전에는 RESEND_API_KEY 로 만들어서, 키를 바꾸면 이미 보낸 메일의 링크가 죽었다.
+//   mail_meta/unsub.secret (처음 쓸 때 한 번 만든다. 규칙에 match 가 없어 클라이언트는 읽고 쓸 수 없다). 메일을 만들거나 링크를 확인하는 함수는
+//   맨 앞에서 ensureUnsubKey() 를 기다린다. 값이 없으면 메일을 만들지 않는다(다른 값으로 대신하지 않는다).
+let _unsubKey = '';
+async function ensureUnsubKey() {
+  if (_unsubKey) return _unsubKey;
+  const ref = db().doc('mail_meta/unsub');
+  _unsubKey = await db().runTransaction(async tx => {
+    const cur = await tx.get(ref);
+    const have = cur.exists && typeof cur.data().secret === 'string' && cur.data().secret.length >= 32 ? cur.data().secret : '';
+    if (have) return have;
+    const fresh = crypto.randomBytes(32).toString('hex');
+    tx.set(ref, { secret: fresh, createdAt: FV.serverTimestamp() }, { merge: true });
+    return fresh;
+  });
+  return _unsubKey;
+}
 function unsubToken(uid, kind) {
-  return crypto.createHmac('sha256', RESEND_API_KEY.value()).update(`${uid}|${kind}`).digest('hex').slice(0, 32);
+  if (!_unsubKey) throw new Error('unsub key not loaded');
+  return crypto.createHmac('sha256', _unsubKey).update(`${uid}|${kind}`).digest('hex').slice(0, 32);
+}
+// 12-11a: 받는 사람 확인 — 정지된 계정 · 탈퇴를 신청했거나 끝낸 계정 · 없어진 계정에는 보내지 않는다. 주소는 언제나 로그인 이메일
+//   (프로필의 '알림 받을 이메일' 칸에 다른 주소가 적혀 있어도 그 주소로는 보내지 않는다 — 남의 주소로 메일이 나가는 것을 막는다. 화면 안내도 "로그인 이메일로").
+async function mailTarget(uid) {
+  if (!uid) return '';
+  const us = await db().doc(`users/${uid}`).get().catch(() => null);
+  const u = (us && us.exists && us.data()) || {};
+  if (u.status === 'suspended' || u.deletionStatus === 'scheduled' || u.deletionStatus === 'closed') return '';
+  const au = await admin.auth().getUser(uid).catch(() => null);
+  if (!au || au.disabled) return '';
+  const email = String(au.email || '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
 }
 function unsubUrl(uid, kind) {
   return `https://${REGION}-koaus-f564c.cloudfunctions.net/mailUnsub?u=${encodeURIComponent(uid)}&k=${kind}&t=${unsubToken(uid, kind)}`;
@@ -266,7 +299,7 @@ async function alertOf(col, uid) {
   if (!a || a.enabled === false) return null;
   const mode = a.mode || 'threshold5';
   if (mode === 'off') return null;
-  const email = a.email || (await admin.auth().getUser(uid).then(u => u.email).catch(() => ''));
+  const email = await mailTarget(uid);   // 12-11a
   return email ? { mode, email } : null;
 }
 const seekerAlert = uid => alertOf('seeker_private', uid);
@@ -276,7 +309,7 @@ async function chatNotify(uid) {
   const n = (u && u.exists && u.data().notify) || {};
   const mode = n.mode || 'instant';   // instant | 10m | 30m | 1h | 2h | 5h | daily | off
   if (mode === 'off') return null;
-  const email = (u && u.exists && u.data().email) || (await admin.auth().getUser(uid).then(x => x.email).catch(() => ''));
+  const email = await mailTarget(uid);   // 12-11a
   return email ? { mode, dailyAt: n.dailyAt || '08:30', email } : null;
 }
 
@@ -284,6 +317,7 @@ async function chatNotify(uid) {
 const POST_OPTS = { region: REGION, maxInstances: 3, retry: false };
 async function onNewListing(event, board) {
   const snap = event.data; if (!snap) return;
+  await ensureUnsubKey();
   const p = snap.data() || {};
   const isExt = board === 'ext_posts';   // 11-07: 외부 한인 사이트 글(functions-ext 가 씀)도 알림 — 쉐어·렌트만, 보이는 글만, 이틀 이내 글만
   if (isExt) {
@@ -355,8 +389,12 @@ async function flushDigest(docId, minCount) {   // docId: '{uid}'(방, kind 'lis
   const ref = db().doc(`mail_digest/${docId}`);
   const snap = await ref.get(); if (!snap.exists) return;
   const d = snap.data() || {}; const items = Array.isArray(d.items) ? d.items : [];
-  if (items.length < (minCount || 1) || !d.email) return;
+  if (items.length < (minCount || 1)) return;
   const uid = d.uid || docId, kind = d.kind === 'job' ? 'job' : 'listing';
+  // 12-11a: 모으는 사이에 알림을 껐거나(수신거부 포함) 계정이 정지 · 탈퇴 신청이면 보내지 않고 모은 것을 비운다
+  const al = kind === 'job' ? await jobAlert(uid) : await seekerAlert(uid);
+  if (!al) { await ref.set({ items: [], droppedAt: FV.serverTimestamp() }, { merge: true }); return; }
+  d.email = al.email;
   if (kind === 'job') {
     await enqueue({ to: d.email, uid, kind: 'job', subject: `[KoAus] 조건에 맞는 일자리 ${items.length}건이 올라왔습니다`,
       html: wrapHtml(`조건에 맞는 일자리 ${items.length}건`, jobItemsHtml(items), uid, 'job'),
@@ -388,6 +426,7 @@ function jobIndustries(text) {
 }
 async function onNewJob(event, board) {
   const snap = event.data; if (!snap) return;
+  await ensureUnsubKey();
   const p = snap.data() || {};
   const isExt = board === 'ext_posts';
   if (isExt) {
@@ -466,6 +505,7 @@ exports.onJobPostCreated   = onDocumentCreated({ ...POST_OPTS, document: 'jobs_p
 const DELAY_MS = { '10m': 10 * 60e3, '30m': 30 * 60e3, '1h': 3600e3, '2h': 2 * 3600e3, '5h': 5 * 3600e3 };
 exports.onChatMessageCreated = onDocumentCreated({ ...POST_OPTS, document: 'chats/{chatId}/messages/{msgId}', secrets: [RESEND_API_KEY] }, async (event) => {
   const m = event.data && event.data.data(); if (!m || !m.senderUid) return;
+  await ensureUnsubKey();
   const chatId = event.params.chatId;
   const chat = await db().doc(`chats/${chatId}`).get().catch(() => null);
   if (!chat || !chat.exists) return;
@@ -510,10 +550,21 @@ function nextDaily(hm) {
 // ── 큐 처리 — 10분마다: due 된 메일 발송(하루 95통 캡), 채팅은 아직 안 읽었을 때만, daily 다이제스트 08:00 ──
 exports.mailPump = onSchedule({ region: REGION, schedule: 'every 10 minutes', timeZone: TZ, secrets: [RESEND_API_KEY], maxInstances: 1, retryCount: 0 }, async () => {
   const { ymd, hm } = sydney();
+  await ensureUnsubKey();
   // 1) 일일 다이제스트(새 매물 daily) — 08:00~08:09 창
   if (hm >= '08:00' && hm < '08:10') {
     const ds = await db().collection('mail_digest').where('mode', '==', 'daily').limit(200).get();
     for (const d of ds.docs) { try { await flushDigest(d.id, 1); } catch (e) { console.warn('[mailPump] digest', d.id, e.message); } }
+    // 12-11a(사용자 지시 "5개 이상 생기면 가게, 아니면 … 관련 직업 보내주는 거지"): '5건 이상 모이면'을 고른 사람도 5건이 안 모인 채
+    //   STALE_DAYS(사흘)이 지나면 모인 만큼 보낸다 — 글이 적은 동네에서는 5건이 끝내 안 모여 한 통도 못 받는다.
+    const ts5 = await db().collection('mail_digest').where('mode', '==', 'threshold5').limit(200).get();
+    for (const d of ts5.docs) {
+      try {
+        const items = Array.isArray((d.data() || {}).items) ? d.data().items : [];
+        const oldest = items.reduce((m, it) => Math.min(m, Number(it && it.at) || Infinity), Infinity);
+        if (items.length >= 1 && oldest <= Date.now() - STALE_DAYS * 86400000) await flushDigest(d.id, 1);
+      } catch (e) { console.warn('[mailPump] stale', d.id, e.message); }
+    }
   }
   // 2) 큐
   const metaRef = db().doc('mail_meta/daily');
@@ -530,6 +581,9 @@ exports.mailPump = onSchedule({ region: REGION, schedule: 'every 10 minutes', ti
         const unread = c.exists && Array.isArray(c.data().unreadFor) && c.data().unreadFor.includes(d.uid);
         if (!unread) { await doc.ref.set({ status: 'skipped', reason: 'read', sentAt: FV.serverTimestamp() }, { merge: true }); continue; }
       }
+      // 12-11a: 쌓아 둔 사이에 정지 · 탈퇴 신청 · 계정 삭제가 됐으면 보내지 않는다. 주소가 바뀌었으면(로그인 이메일) 보내지 않는다
+      const nowTo = await mailTarget(d.uid);
+      if (!nowTo || nowTo.toLowerCase() !== String(d.to || '').toLowerCase()) { await doc.ref.set({ status: 'skipped', reason: 'account', sentAt: FV.serverTimestamp() }, { merge: true }); continue; }
       const id = await sendViaResend(doc);
       sentToday += 1;
       await doc.ref.set({ status: 'sent', providerId: id, sentAt: FV.serverTimestamp() }, { merge: true });
@@ -547,6 +601,7 @@ exports.mailPump = onSchedule({ region: REGION, schedule: 'every 10 minutes', ti
 // ── 수신거부(로그인 없이) — 링크의 HMAC 토큰 검증 → 그 종류 알림 끔 ──
 exports.mailUnsub = onRequest({ region: REGION, secrets: [RESEND_API_KEY], maxInstances: 2 }, async (req, res) => {
   const uid = String(req.query.u || req.body?.u || '').slice(0, 128), kind = String(req.query.k || req.body?.k || ''), t = String(req.query.t || req.body?.t || '');
+  try { await ensureUnsubKey(); } catch (e) { res.status(500).set('Content-Type', 'text/html; charset=utf-8').send('<p style="font-family:sans-serif">처리하지 못했습니다. 잠시 후 다시 시도해 주십시오.</p>'); return; }
   const ok = uid && ['listing', 'chat', 'job'].includes(kind) && t && t === unsubToken(uid, kind);
   res.set('Content-Type', 'text/html; charset=utf-8');
   if (!ok) { res.status(400).send('<p style="font-family:sans-serif">링크가 올바르지 않습니다.</p>'); return; }
@@ -588,3 +643,6 @@ exports.syncResendAudience = onCall({ ...CALL_OPTS, secrets: [RESEND_API_KEY], t
   await writeLog('resend_sync', 'all', '', `added ${added}, skipped ${skipped}, failed ${failed}`, request);
   return { added, skipped, failed };
 });
+
+// 12-11a: 시험용 — KOAUS_TEST=1 일 때만 내놓는다(배포된 함수 목록 · 실제 실행에는 없다)
+if (process.env.KOAUS_TEST === '1') exports._t = { onNewListing, onNewJob, flushDigest, ensureUnsubKey, unsubToken, unsubUrl, mailTarget, alertOf, chatNotify, jobIndustries, STALE_DAYS, DAILY_CAP, _resetUnsubKey: () => { _unsubKey = ''; } };
