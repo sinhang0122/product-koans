@@ -1571,7 +1571,7 @@
 
     // ── 11-05 외부 사이트 글 — 스위치(ext_sources.enabled, 규칙: 관리자만 enabled·note·updatedAt) · 지금 수집/숨김/전부 삭제(extAdmin 호출) ──
     const EXT_SITES = [['sunbrisbane', '선브리즈번'], ['qvision', '퀸비전'], ['melbhanul', '멜번하늘'], ['hojunara', '호주나라'], ['hojubada', '호주바다']];
-    const callExtAdmin = httpsCallable(fns, 'extAdmin');
+    const callExtAdmin = httpsCallable(fns, 'extAdmin', { timeout: 600000 });   // 12-12a(사용자 "10분까지"): 기본은 70초 — 수집은 최대 7분이라 화면이 먼저 포기했다
     async function renderExtSources() {
       const box = document.getElementById('extSourceList'); if (!box) return;
       const docs = {};
@@ -1611,7 +1611,7 @@
         const action = b.dataset.extAct, id = b.dataset.extId;
         if (action === 'purge' && !confirm(id + ' 글을 전부 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
         if (action === 'hide' && !confirm(id + ' 글을 전부 숨깁니다(문서는 남아 다시 켜면 되살아남). 계속할까요?')) return;
-        b.disabled = true; log(id + ' ' + action + ' 시작…(수집은 1~3분 걸릴 수 있습니다)');
+        b.disabled = true; log(id + ' ' + action + ' 시작…(수집은 최대 7분 걸립니다. 이 화면은 10분까지 기다립니다)');
         try { const r = await callExtAdmin({ action, source: id, pages: 20 }); log(id + ' ' + action + ' 끝: ' + JSON.stringify(r.data).slice(0, 800)); }
         catch (err) { log(id + ' ' + action + ' 실패: ' + (err.message || err)); }
         b.disabled = false; renderExtSources();

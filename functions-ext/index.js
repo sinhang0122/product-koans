@@ -24,7 +24,6 @@ const { findSuburb } = require('./suburbs-ko');
 if (!admin.apps.length) admin.initializeApp();
 setGlobalOptions({ region: 'australia-southeast1', maxInstances: 2 });
 
-const OWNER_EMAIL = 'sinhang0122@gmail.com';
 const WINDOW_DAYS = 14;          // 사용자 결정(11-04): 14일. 그보다 오래된 글은 숨김
 const PAGES_QUICK = 2;           // 30분 실행: 앞 2쪽
 const PAGES_FULL = 20;           // 2시간 실행·관리자 '지금 수집': 14일치가 끝날 때까지, 최대 20쪽
@@ -341,15 +340,25 @@ exports.extScrape = onSchedule({ schedule: 'every 30 minutes', timeZone: 'Austra
 // 관리자: 지금 수집 / 전부 숨김 / 전부 삭제 / 숫자 새로고침
 exports.extAdmin = onCall({ timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
   const t = req.auth && req.auth.token;
-  if (!t || !(t.admin === true || t.email === OWNER_EMAIL)) throw new HttpsError('permission-denied', '관리자만 쓸 수 있습니다.');
+  // 12-12a(사용자 결정 "관리자만 표시하고"): 계정의 관리자 표시(custom claim)만 본다 — 전에는 이 파일에 적힌 로그인 주소로도 통과했다(12-10a 의 화면과 같은 방식으로 맞춤)
+  if (!t || t.admin !== true) throw new HttpsError('permission-denied', '관리자만 쓸 수 있습니다.');
   const { action, source, pages } = req.data || {};
-  if (action === 'stats') return await refreshStats();
-  if (!SOURCES[source]) throw new HttpsError('invalid-argument', '모르는 사이트입니다.');
-  const deadline = Date.now() + RUN_BUDGET_MS;
-  if (action === 'run') { const r = await runSource(source, { full: true, pageCap: Math.min(Math.max(Number(pages) || PAGES_FULL, 1), 60), force: true, trigger: 'admin', deadline }); await refreshStats(); return r; }
-  if (action === 'hide') { const r = await hideSource(source); await refreshStats(); return r; }
-  if (action === 'purge') { const r = await purgeSource(source); await refreshStats(); return r; }
-  throw new HttpsError('invalid-argument', 'action 은 run · hide · purge · stats 중 하나입니다.');
+  // 12-12a: 숫자판 새로고침이 실패해도 수집 · 숨김 · 삭제 결과는 돌려준다(결과에 statsError 로 이유를 적는다)
+  const withStats = async r => { try { await refreshStats(); } catch (e) { logger.error('[ext] stats 실패', e); r.statsError = String((e && e.message) || e).slice(0, 300); } return r; };
+  try {
+    if (action === 'stats') return await refreshStats();
+    if (!SOURCES[source]) throw new HttpsError('invalid-argument', '모르는 사이트입니다.');
+    const deadline = Date.now() + RUN_BUDGET_MS;
+    if (action === 'run') return await withStats(await runSource(source, { full: true, pageCap: Math.min(Math.max(Number(pages) || PAGES_FULL, 1), 60), force: true, trigger: 'admin', deadline }));
+    if (action === 'hide') return await withStats(await hideSource(source));
+    if (action === 'purge') return await withStats(await purgeSource(source));
+    throw new HttpsError('invalid-argument', 'action 은 run · hide · purge · stats 중 하나입니다.');
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    // 12-12a: 전에는 이유 없이 'internal' 만 화면에 갔다 — 관리자만 부르는 함수라 이유를 그대로 돌려준다(기록에도 남긴다)
+    logger.error('[ext] extAdmin 실패', action || '', source || '', e);
+    throw new HttpsError('internal', '수집 장치 오류(' + (action || '?') + '): ' + String((e && e.message) || e).slice(0, 300));
+  }
 });
 
 module.exports._internal = { priceOf, genderOf, dayMs, minuteMs, todayStartMs };

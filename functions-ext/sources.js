@@ -25,7 +25,7 @@ const SOURCES = {
     ],
   },
   // ── 아래는 등록만(파서 없음) — 구조 확인 뒤 boards 를 채운다. 11-04 결정: 사용자가 전부 켜기로 함(경고 오면 즉시 끔) ──
-  qvision:   { name: '퀸비전',   home: 'https://www.qvision.com.au/', state: 'qld', defaultEnabled: false, defaultMode: 'link', boards: [], todo: 'robots.txt 전면 차단·약관 18조(사전 승낙). 구조 확인 필요' },
+  qvision:   { name: '퀸비전',   home: 'https://www.qldvision.com.au/', state: 'qld', defaultEnabled: false, defaultMode: 'link', boards: [], todo: '읽는 장치 없음 — 저장한 페이지를 받아 만든다. 약관 18조(사전 승낙)' },   // 12-12a: 주소 고침(qvision.com.au 는 틀린 주소). 12-12 에 읽은 robots.txt 는 이름 붙인 로봇(AI 학습 · SEO)만 통째로 막고, 그 밖의 로봇은 /adm · /data 등만 막는다
   melbhanul: { name: '멜번하늘', home: '',                            state: 'vic', defaultEnabled: false, defaultMode: 'link', boards: [], todo: '자동 수집 금지 문구. 주소·구조 확인 필요' },
   hojunara:  { name: '호주나라', home: 'https://hojunara.com/',       state: 'nsw', defaultEnabled: false, defaultMode: 'link', boards: [], todo: '약관 스크래핑 명시 금지. /realestate /recruit 구조 확인 필요' },
   hojubada:  { name: '호주바다', home: 'https://hojubada.com/',       state: 'vic', defaultEnabled: false, defaultMode: 'link', boards: [], todo: '약관 스크래핑 명시 금지(호주나라 자매). 구조 확인 필요' },
