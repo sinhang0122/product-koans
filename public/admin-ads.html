@@ -210,6 +210,19 @@
           <label>설명(대체텍스트)</label>
           <input type="text" id="hbAlt" placeholder="예) ○○ 법무법인 비자 상담">
         </div>
+        <!-- 12-12e: 광고별 시간 · 영상(선택) -->
+        <div class="field">
+          <label>이 배너만 보여 줄 시간(초) — 선택</label>
+          <input type="number" id="hbDur" min="1" max="120" step="1" placeholder="비우면 기본 시간">
+          <span class="hintmini">비우면 관리자 화면의 '히어로 시간'(기본 4초)을 따릅니다. 영상 배너는 영상 길이를 적으십시오(예: 12).</span>
+        </div>
+        <div class="field full">
+          <label>영상 (선택) — 소리 없이 자동 반복 재생</label>
+          <div class="file"><input type="file" id="hbVideo" accept="video/mp4,video/webm"></div>
+          <span class="hintmini">MP4(H.264) 권장 · 20MB 이하 · 소리는 재생되지 않습니다. 위의 배너 이미지는 꼭 넣어야 합니다 — 영상이 뜨기 전과 데이터 절약 모드에서 대신 보입니다.</span>
+          <span class="hintmini">또는 영상 주소 ↓ (파일을 고르면 이쪽은 무시됩니다)</span>
+          <input type="url" id="hbVideoUrl" placeholder="https://... .mp4">
+        </div>
         <div class="field">
           <label>슬롯 (이 주에서 교체할 기본 슬라이드 번호)</label>
           <select class="hbsel" id="hbSlot">
@@ -493,11 +506,14 @@ function hbRenderList(){
     +     '<div class="full"><label>설명</label><input type="text" data-f="alt" value="'+esc(d.alt||'')+'"></div>'
     +     '<div><label>'+HB_LABELS[hbState]+' 슬롯</label><br><select class="hbsel" data-f="slot">'+opts+'</select></div>'
     +     '<div><label>주별 배정</label><div class="chips">'+hbChips(d)+'</div></div>'
+    +     '<div><label>이 배너만 보여 줄 시간(초)</label><input type="number" data-f="dur" min="1" max="120" step="1" placeholder="기본" value="'+esc(d.durationSec||'')+'"></div>'
+    +     '<div class="full"><label>영상 주소 (선택 — 비우면 그림만)</label><input type="url" data-f="video" placeholder="https://... .mp4" value="'+esc(d.videoUrl||'')+'"></div>'
     +     '<div><label>시작일</label><input type="date" data-f="start" value="'+esc(d.start||'')+'"></div>'
     +     '<div><label>종료일</label><input type="date" data-f="end" value="'+esc(d.end||'')+'"></div>'
     +     '<div class="full"><span class="switch"><input type="checkbox" data-f="active" '+(active?'checked':'')+'> 활성</span> '
     +        '<span class="switch"><input type="checkbox" data-f="house" '+(d.house===true?'checked':'')+'> 하우스</span> '
-    +        '<span class="badge '+(live?'on':'off')+'">'+(live?'노출 중':(active?'기간 외':'꺼짐'))+'</span></div>'
+    +        '<span class="badge '+(live?'on':'off')+'">'+(live?'노출 중':(active?'기간 외':'꺼짐'))+'</span>'
+    +        (d.videoUrl ? ' <span class="badge on">영상</span>' : '') + (d.durationSec ? ' <span class="badge off">'+esc(d.durationSec)+'초</span>' : '') + '</div>'
     +   '</div>'
     +   '<div class="ops">'
     +     '<button class="btn primary" data-act="save">저장</button>'
@@ -520,6 +536,10 @@ function hbSaveItem(item, id){
   var sv = val(item, 'slot');
   if (sv) m[hbState] = Number(sv); else delete m[hbState];
   var regions = HB_STATES.filter(function(s){ return m[s] != null; });
+  // 12-12e: 광고별 시간(1~120초, 비우면 기본) · 영상 주소(https 만, 비우면 그림만)
+  var dur = parseInt(val(item,'dur'), 10); var durOk = dur >= 1 && dur <= 120;
+  var vurl = String(val(item,'video')||'').trim();
+  if (vurl && !/^https:\/\//i.test(vurl)){ toast('영상 주소는 https:// 로 시작해야 합니다.'); return; }
   var btn = item.querySelector('[data-act="save"]'); btn.disabled = true; btn.textContent = '저장 중…';
   // rules optStr 은 null 을 거부 — 빈 기간은 FieldValue.delete() 로 필드 제거
   db.collection(HB_COLLECTION).doc(id).update({
@@ -531,6 +551,8 @@ function hbSaveItem(item, id){
     end:   val(item,'end')   || firebase.firestore.FieldValue.delete(),
     house: !!val(item,'house'),
     active: !!val(item,'active'),
+    durationSec: durOk ? dur : firebase.firestore.FieldValue.delete(),
+    videoUrl: vurl || firebase.firestore.FieldValue.delete(),
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
   }).then(function(){
     btn.disabled = false; btn.textContent = '저장'; toast('저장되었습니다.'); hbLoad();
@@ -551,6 +573,7 @@ function hbDelItem(id){
   if (!confirm('이 히어로 배너를 삭제할까요?\n\n배정된 주: '+(keys.length?keys.join(', '):'없음')+'\n(Storage 이미지도 함께 삭제, 되돌릴 수 없습니다)')) return;
   db.collection(HB_COLLECTION).doc(id).delete().then(function(){
     var p = hbStoragePath(rec);
+    if (rec.videoPath) { try { storage.ref().child(rec.videoPath).delete().catch(function(){}); } catch(_) {} }   // 12-12e: 올린 영상 파일도 같이 정리(실패해도 넘어간다)
     if (p){ storage.ref().child(p).delete().catch(function(){}); }
     toast('삭제되었습니다.'); hbLoad();
   }).catch(function(e){ toast('삭제 실패: '+(e.message||e)); });
@@ -572,11 +595,24 @@ function hbUploadImage(file){
     });
   });
 }
+/* 12-12e: 영상 올리기 — admin/hero_videos/ (storage.rules: 관리자만 · 20MB 이하 · mp4/webm) */
+function hbUploadVideo(file){
+  if (!/^video\/(mp4|webm)$/.test(file.type)) return Promise.reject(new Error('MP4 또는 WebM 영상만 올릴 수 있습니다.'));
+  if (file.size > 20 * 1024 * 1024) return Promise.reject(new Error('영상은 20MB 이하만 올릴 수 있습니다.'));
+  var path = 'admin/hero_videos/'+Date.now()+'-'+Math.random().toString(36).slice(2)+(file.type === 'video/webm' ? '.webm' : '.mp4');
+  var ref = storage.ref().child(path);
+  return ref.put(file, { contentType: file.type }).then(function(snap){
+    return snap.ref.getDownloadURL().then(function(url){ return { url:url, path:path }; });
+  });
+}
 $('hbAddBtn') && $('hbAddBtn').addEventListener('click', function(){
   var btn = this;
   var file = $('hbFile').files && $('hbFile').files[0];
   var imgUrl = $('hbImgUrl').value.trim();
   if (!file && !imgUrl){ toast('이미지 파일을 올리거나 이미지 URL을 넣어주세요.'); return; }
+  var vfile = $('hbVideo').files && $('hbVideo').files[0];
+  var vurlNew = $('hbVideoUrl').value.trim();
+  if (!vfile && vurlNew && !/^https:\/\//i.test(vurlNew)){ toast('영상 주소는 https:// 로 시작해야 합니다.'); return; }
   btn.disabled = true; $('hbAddMsg').innerHTML = '<span class="spin"></span> 저장 중…';
   var go = file ? hbUploadImage(file) : Promise.resolve({ url:imgUrl, path:null });
   go.then(function(img){
@@ -596,11 +632,18 @@ $('hbAddBtn') && $('hbAddBtn').addEventListener('click', function(){
     if ($('hbStart').value) docData.start = $('hbStart').value;
     if ($('hbEnd').value)   docData.end   = $('hbEnd').value;
     if ($('hbHouse').checked) docData.house = true;
-    return db.collection(HB_COLLECTION).add(docData);
+    var durNew = parseInt($('hbDur').value, 10);
+    if (durNew >= 1 && durNew <= 120) docData.durationSec = durNew;
+    var vgo = vfile ? hbUploadVideo(vfile) : Promise.resolve(vurlNew ? { url:vurlNew, path:null } : null);
+    return vgo.then(function(vid){
+      if (vid){ docData.videoUrl = vid.url; if (vid.path) docData.videoPath = vid.path; }
+      return db.collection(HB_COLLECTION).add(docData);
+    });
   }).then(function(){
     $('hbFile').value=''; $('hbImgUrl').value=''; $('hbHref').value=''; $('hbAlt').value='';
     $('hbSlot').value='1'; $('hbActive').checked=true; $('hbStart').value=''; $('hbEnd').value='';
     $('hbHouse').checked=false; $('hbPrev').style.display='none'; $('hbAddMsg').textContent='';
+    $('hbDur').value=''; $('hbVideo').value=''; $('hbVideoUrl').value='';
     btn.disabled = false; toast('히어로 배너가 추가되었습니다.'); hbLoad();
   }).catch(function(e){
     btn.disabled = false; $('hbAddMsg').textContent = '';

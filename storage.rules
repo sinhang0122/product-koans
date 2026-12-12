@@ -103,6 +103,19 @@ service firebase.storage {
     }
 
     // ════════════════════════════════════════════════════════════
+    // admin/hero_videos/{filename} — 히어로 배너 영상(12-12e). 관리자 표시(custom claim)가 있는 계정만.
+    //   · 위의 admin/** 규칙은 그림(5MB · image/*)만 받는다. 영상은 이 규칙이 따로 받는다(겹치는 규칙은 하나만 맞아도 허용된다).
+    //   · 20MB 이하 · video/mp4 · video/webm 만. 읽기는 누구나(배너에 나오는 파일).
+    // ════════════════════════════════════════════════════════════
+    match /admin/hero_videos/{filename} {
+      allow read: if true;
+      allow create, update: if request.auth != null && request.auth.token.admin == true
+                      && request.resource.size < 20 * 1024 * 1024
+                      && request.resource.contentType.matches('video/(mp4|webm)');
+      allow delete: if request.auth != null && request.auth.token.admin == true;
+    }
+
+    // ════════════════════════════════════════════════════════════
     // ad-banners/{state}/{filename} — admin-ads.html 광고 배너 업로드
     //   · admin-ads.html 의 storage.ref().child('ad-banners/' + currentState + '/' + ...)
     //   · 읽기: 누구나 (홈 슬라이더 이미지 로드)

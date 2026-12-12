@@ -350,10 +350,20 @@
     const _ld = idx === 0 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
     const imgEl = `<img src="${img}" alt="${alt}" ${_ld} style="width:100%;height:100%;object-fit:cover;display:block;">`;
     // position:relative;z-index:1 — 슬라이드 ::before 오버레이보다 위 (클릭 가로채기 방지 안전망)
-    const wrap = link
-      ? `<a href="${escHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="${alt}" style="display:block;width:100%;height:100%;position:relative;z-index:1;">${imgEl}</a>`
+    // 12-12e: 영상 배너(선택) — 소리 없이 자동 반복. 영상 주소가 없거나 데이터 절약 모드면 그림을 보여 준다(그림은 영상이 뜨기 전에도 보인다 — poster).
+    const rawVid = banner.videoUrl || '';
+    const safeVid = (rawVid && window.koausUrlGuard && window.koausUrlGuard.isSafeHttp(rawVid)) ? rawVid : '';
+    const saveData = !!(navigator.connection && navigator.connection.saveData);
+    const mediaEl = (safeVid && !saveData)
+      ? `<video src="${escHtml(safeVid)}" poster="${img}" muted autoplay loop playsinline preload="${idx === 0 ? 'auto' : 'metadata'}" aria-label="${alt}" style="width:100%;height:100%;object-fit:cover;display:block;background:#000;"></video>`
       : imgEl;
-    return `<div class="swiper-slide koaus-hero-admin-slide" data-koaus-slot="${idx}" data-koaus-banner-id="${docId}" style="background:var(--bg-base,#000);position:relative;">${wrap}</div>`;
+    // 12-12e: 이 배너만 보여 줄 시간(초, 1~120) — Swiper 가 슬라이드의 data-swiper-autoplay(밀리초)를 그 슬라이드에만 쓴다. 없으면 기본 시간.
+    const sec = Number(banner.durationSec);
+    const durAttr = (Number.isFinite(sec) && sec >= 1 && sec <= 120) ? ` data-swiper-autoplay="${Math.round(sec * 1000)}"` : '';
+    const wrap = link
+      ? `<a href="${escHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="${alt}" style="display:block;width:100%;height:100%;position:relative;z-index:1;">${mediaEl}</a>`
+      : mediaEl;
+    return `<div class="swiper-slide koaus-hero-admin-slide" data-koaus-slot="${idx}" data-koaus-banner-id="${docId}"${durAttr} style="background:var(--bg-base,#000);position:relative;">${wrap}</div>`;
   }
 
   // 매칭 배너 → 슬롯 배정: 슬롯 N 배너가 N-1 인덱스 차지 (배열 길이 = 기본 슬라이드 수)
@@ -427,6 +437,7 @@
         </div>
       </div>`;
     showHero(container);
+    syncHeroVideos(container, null);   // 12-12e: 슬라이더가 아직 없어도(1장 · 슬라이더 로딩 전) 영상은 소리 없이 재생
     return container;
   }
 
@@ -456,7 +467,7 @@
   //   · heroBannerLastShiftTime: 그 인덱스로 전환된 Date.now()
   //   · 기본 노출 3000ms — 페이지 이동 시 잔여 시간만 첫 delay 로 사용
   //   · admin (지시 7/7) 이 app_settings/timings 에서 설정 가능 → 동적 갱신
-  let HERO_DELAY = 3000;
+  let HERO_DELAY = 4000;   // 12-12e(사용자 "기본 4초"): 관리자 화면의 '히어로 시간'을 저장해 두었으면 그 값이 이긴다. 배너마다 따로 정한 시간(durationSec)은 그 배너에만 쓴다
   (async function loadHeroDelayFromSettings() {
     try {
       // window.koausDb 가 다른 페이지 스크립트에서 노출됨 (jobs/restaurants/accom 등). admin 미진입 페이지에서 미정의 가능 → silent fallback.
@@ -489,6 +500,18 @@
     } catch (_) {}
   }
 
+  // 12-12e: 영상 배너 — 지금 보이는 슬라이드의 영상만 처음부터 재생하고 나머지는 멈춘다. 소리는 언제나 끈다(자동 재생은 소리가 꺼져 있어야 허용된다).
+  function syncHeroVideos(root, sw) {
+    try {
+      const vids = root.querySelectorAll('video'); if (!vids.length) return;
+      const act = (sw && sw.slides && sw.slides[sw.activeIndex]) || null;
+      vids.forEach(v => {
+        v.muted = true;
+        if (!act || act.contains(v)) { try { if (act) v.currentTime = 0; } catch (_) {} const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+        else { try { v.pause(); } catch (_) {} }
+      });
+    } catch (_) {}
+  }
   function initSwipers(container) {
     if (!container || typeof window.Swiper !== 'function') return;
     const swEl = container.querySelector('.koaus-hero-pc .swiper');
@@ -518,6 +541,7 @@
             persistHeroState(idx);
             // 첫 전환 직후 — 정상 3000ms 로 복귀
             if (this && this.params && this.params.autoplay) this.params.autoplay.delay = HERO_DELAY;
+            syncHeroVideos(swEl, this);   // 12-12e
           },
         },
       });
@@ -525,6 +549,7 @@
       persistHeroState(savedIdx);
       swEl.__koausSwiperInited = true;
       swEl.__koausSwiper = sw;   // admin 배너 도착 시 재렌더 전 destroy 용
+      syncHeroVideos(swEl, sw);   // 12-12e
     } catch (e) { console.warn('[hero-banner] Swiper init 실패', e); }
   }
 

@@ -118,6 +118,7 @@ const colOf = src => db().collection(src && src.show === 'ad' ? 'ext_ads' : 'ext
 const vaultCol = () => db().collection('ext_vault');
 const STATE_CODE = { NSW: 'nsw', VIC: 'vic', QLD: 'qld', WA: 'wa', SA: 'sa', TAS: 'tas', ACT: 'act', NT: 'nt' };
 const MAX_TRIES = 6;             // 글 페이지를 여섯 번 읽어도 못 읽으면 그 글은 더 받으러 가지 않는다
+const WINDOW_CHOICES = [4, 7, 14];   // 12-12e: 사이트별 보관 기간으로 고를 수 있는 값
 const NEW_PAGES = 2;             // 12-12d: '전체 글' 주소 — 실행마다 새 글 쪽 2쪽(100건)
 const BACKFILL_PAGES = 2;        // 12-12d: 그리고 옛 글 쪽으로 2쪽씩 이어 읽는다(14일 전까지)
 // 12-12c: 전화번호를 견줄 때 쓰는 한 가지 모양(0 으로 시작하는 10자리). +61 · 61 · 0 없이 적힌 것도 같은 번호로 본다
@@ -132,7 +133,9 @@ const localPhone = s => {
 const blockCol = () => db().collection('ext_block');   // 막아 둔 번호(문서 id = 번호) — 그 번호가 적힌 글은 넣지 않는다
 async function loadBlocked() { const out = new Set(); (await blockCol().limit(2000).get()).forEach(s => { const l = localPhone(s.id); if (l) out.add(l); }); return out; }
 async function runBoard(srcId, src, b, opts, cfg) {
-  const cutoffMs = Date.now() - WINDOW_DAYS * 86400000;
+  // 12-12e: 사이트별 보관 기간 — 관리자 화면에서 정한 값(ext_sources.windowDays: 4 · 7 · 14) → sources.js 의 값 → 14일
+  const winDays = WINDOW_CHOICES.includes(Number(cfg && cfg.windowDays)) ? Number(cfg.windowDays) : (src.windowDays || WINDOW_DAYS);
+  const cutoffMs = Date.now() - winDays * 86400000;
   let cap = opts.full ? (opts.pageCap || PAGES_FULL) : PAGES_QUICK;
   if (b.pages) cap = Math.min(cap, b.pages);   // 쪽 넘김이 자바스크립트인 사이트는 첫 쪽만
   if (b.cursor) cap = NEW_PAGES;               // 12-12d: '전체 글' 주소는 쪽 번호가 없다 — 아래의 다음 쪽 주소를 따라간다
@@ -328,17 +331,19 @@ async function ensureSource(id, src) {
   const ref = db().collection('ext_sources').doc(id);
   const snap = await ref.get();
   const base = { name: src.name, home: src.home || '', state: src.state, boards: (src.boards || []).map(b => b.key), hasParser: (src.boards || []).length > 0, todo: src.todo || '',
-    vault: !!src.vault, show: src.show || '' };   // 12-12d: 관리자 화면이 '본문을 가져오지 않는 사이트'를 알아보게(모드 고르기를 막는다)
+    vault: !!src.vault, show: src.show || '' };
+  const winDefault = src.windowDays || WINDOW_DAYS;   // 12-12d: 관리자 화면이 '본문을 가져오지 않는 사이트'를 알아보게(모드 고르기를 막는다)
   if (!snap.exists) {
-    const init = { ...base, enabled: !!src.defaultEnabled, mode: src.defaultMode || 'link', counts: {}, createdAt: TS.now(), updatedAt: TS.now() };
+    const init = { ...base, enabled: !!src.defaultEnabled, mode: src.defaultMode || 'link', windowDays: winDefault, counts: {}, createdAt: TS.now(), updatedAt: TS.now() };
     await ref.set(init, { merge: true });
     return init;
   }
   const d = snap.data() || {};
   const fix = {}; for (const k of Object.keys(base)) if (JSON.stringify(d[k]) !== JSON.stringify(base[k])) fix[k] = base[k];
   if (!d.mode) fix.mode = src.defaultMode || 'link';
+  if (!WINDOW_CHOICES.includes(Number(d.windowDays))) fix.windowDays = winDefault;   // 12-12e
   if (Object.keys(fix).length) await ref.set(fix, { merge: true });
-  return { ...d, ...base, mode: d.mode || fix.mode };
+  return { ...d, ...base, mode: d.mode || fix.mode, windowDays: fix.windowDays || d.windowDays };
 }
 
 async function countsFor(srcId) {
@@ -502,6 +507,12 @@ exports.extAdmin = onCall({ timeoutSeconds: 540, memory: '512MiB' }, async (req)
     if (action === 'unhidePost') return await adminUnhide((req.data || {}).id);
     if (action === 'listHidden') return await adminListHidden();
     if (!SOURCES[source]) throw new HttpsError('invalid-argument', '모르는 사이트입니다.');
+    if (action === 'setWindow') {   // 12-12e: 이 사이트 글을 며칠 치 둘지. 옛 글 채우기를 처음부터 다시 하게 backfill 을 지운다(기간을 늘렸을 때 더 옛 글까지 읽도록)
+      const days = Number((req.data || {}).days);
+      if (!WINDOW_CHOICES.includes(days)) throw new HttpsError('invalid-argument', '보관 기간은 4 · 7 · 14일 중 하나입니다.');
+      await db().collection('ext_sources').doc(source).set({ windowDays: days, backfill: FV.delete(), updatedAt: TS.now() }, { merge: true });
+      return { id: source, windowDays: days, note: '다음 수집부터 적용됩니다. 기간보다 오래된 글은 다음 전체 확인(2시간 안) 때 내려갑니다.' };
+    }
     const deadline = Date.now() + RUN_BUDGET_MS;
     if (action === 'run') return await withStats(await runSource(source, { full: true, pageCap: Math.min(Math.max(Number(pages) || PAGES_FULL, 1), 60), trigger: 'admin', deadline }));   // 12-12b: 겹쳐 돌지 않는다(force 뺌) — 이미 돌고 있으면 skipped: 'running'
     if (action === 'hide') return await withStats(await hideSource(source));

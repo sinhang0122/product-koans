@@ -522,7 +522,7 @@
             <label for="dashHeroDelaySec" class="block text-sm font-semibold text-gray-700 mb-2">
               히어로 배너 전환 시간 (초) <span class="text-red-500">*</span>
             </label>
-            <input id="dashHeroDelaySec" name="heroDelaySec" type="number" min="1" max="30" step="1" value="3"
+            <input id="dashHeroDelaySec" name="heroDelaySec" type="number" min="1" max="30" step="1" value="4"
                    class="w-full p-3 border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent" />
             <p class="mt-1.5 text-xs text-gray-500">1초 ~ 30초. 기본 3초. 슬라이드 한 장이 표시되는 시간.</p>
           </div>
@@ -1169,7 +1169,7 @@
         const btn  = document.getElementById('dashTimingsSubmit');
         try {
           if (!auth.currentUser) { flashNote(note, '로그인이 필요합니다.', false); return; }
-          const heroDelaySec       = Number(document.getElementById('dashHeroDelaySec').value) || 3;
+          const heroDelaySec       = Number(document.getElementById('dashHeroDelaySec').value) || 4;
           const marqueeDurationSec = Number(document.getElementById('dashMarqueeDurationSec').value) || 10;
           if (heroDelaySec < 1 || heroDelaySec > 30) { flashNote(note, '히어로 시간은 1~30초 범위.', false); return; }
           if (marqueeDurationSec < 5 || marqueeDurationSec > 300) { flashNote(note, '마퀴 시간은 5~300초 범위.', false); return; }
@@ -1599,6 +1599,9 @@
           + ((d.vault || ['qvision', 'hojunara', 'hojubada'].indexOf(id) >= 0)   // 12-12d: 본문 · 전화번호를 화면에 가져오지 않는 사이트 — 모드를 고를 수 없다(서버도 이 값을 보지 않는다)
             ? '<span class="text-xs text-gray-600" style="padding:3px 8px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb;" title="이 사이트는 본문 · 전화번호 · 사진을 화면에 가져오지 않습니다. 바꿀 수 없습니다.">' + ((d.show === 'ad' || id === 'hojunara' || id === 'hojubada') ? '목록에 올리지 않음 · 원문 링크만(고정)' : '제목 · 가격 · 동네 · 원문 링크만(고정)') + '</span>'
             : '<select data-ext-mode="' + id + '" class="p-1 border border-gray-300 rounded text-xs text-gray-900" style="width:auto;" title="link: 제목·가격·동네만, 누르면 원문 / full: 본문·올린 시각·전화(로그인 회원만)까지"><option value="link"' + (d.mode !== 'full' ? ' selected' : '') + '>원문만(link)</option><option value="full"' + (d.mode === 'full' ? ' selected' : '') + '>본문·전화까지(full)</option></select>')
+          + ((d.show === 'ad' || id === 'hojunara' || id === 'hojubada')   // 12-12e: '전체 글'을 읽는 사이트 — 며칠 치를 둘지(4 · 7 · 14일). 바꾸면 다음 수집부터 적용되고 옛 글 채우기를 처음부터 다시 한다
+            ? ' <select data-ext-window="' + id + '" class="p-1 border border-gray-300 rounded text-xs text-gray-900" style="width:auto;" title="이 사이트 글을 며칠 치 둘지. 지난 글은 다음 수집 때 내려갑니다.">' + [4, 7, 14].map(n => '<option value="' + n + '"' + (Number(d.windowDays || (id === 'hojunara' ? 7 : 14)) === n ? ' selected' : '') + '>최근 ' + n + '일</option>').join('') + '</select>'
+            : '')
           + '<span class="text-gray-700">쉐어 ' + (c.accom || 0) + ' · 렌트 ' + (c.rent || 0) + ' · 구인 ' + (c.jobs || 0) + '</span>'
           + '<span class="text-gray-500 text-xs">마지막 수집 ' + escHtmlAdmin(last) + (note ? ' · ' + escHtmlAdmin(note) : '') + '</span>'
           + '<span class="ml-auto flex gap-1 flex-wrap"><button type="button" class="page-back" data-ext-act="run" data-ext-id="' + id + '">지금 수집(14일)</button>'
@@ -1611,6 +1614,8 @@
       const box = document.getElementById('extSourceList'); if (!box || box._extBound) return; box._extBound = true;
       const log = m => { const el = document.getElementById('extLog'); if (el) el.textContent = (new Date().toLocaleTimeString('ko-KR') + ' ' + m + '\n' + el.textContent).slice(0, 6000); };
       box.addEventListener('change', async e => {
+        const wd = e.target.closest('[data-ext-window]');   // 12-12e: 사이트별 보관 기간
+        if (wd) { const id = wd.dataset.extWindow; wd.disabled = true; try { const r = await callExtAdmin({ action: 'setWindow', source: id, days: Number(wd.value) }); log(id + ' 보관 기간 → 최근 ' + wd.value + '일: ' + JSON.stringify(r.data).slice(0, 300)); } catch (err) { log(id + ' 보관 기간 저장 실패: ' + (err.message || err)); } wd.disabled = false; return; }
         const md = e.target.closest('[data-ext-mode]');
         if (md) { const id = md.dataset.extMode; md.disabled = true; try { await setDoc(doc(db, 'ext_sources', id), { mode: md.value, updatedAt: serverTimestamp() }, { merge: true }); log(id + ' 모드 → ' + md.value + (md.value === 'link' ? ' — 다음 수집 때 저장된 본문·전화를 지웁니다(화면은 즉시 원문 이동으로)' : ' — 다음 수집부터 본문·전화를 가져옵니다')); } catch (err) { log(id + ' 모드 저장 실패: ' + (err.message || err)); } md.disabled = false; return; }
         const cb = e.target.closest('[data-ext-toggle]'); if (!cb) return;
