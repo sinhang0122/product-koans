@@ -229,6 +229,34 @@ function hojubadaList(html, baseUrl, seg, nowMs) {
   return out;
 }
 
+// ── 12-12d: '전체 글' 목록(호주나라 · 호주바다 /archive/<seg>) ──
+//   <ul><li><a href="…/<seg>/<id>"><span>제목</span><time datetime="2026-12-12T10:59:59.410Z">…</time></a></li>…</ul>
+//   한 쪽 50건, 맨 아래 <a rel="next" href="…/archive/<seg>?before=<마지막 글의 시각>">이전 글 더 보기 →</a> 를 따라가면 옛 글이 이어진다.
+//   구인 · 구직, 쉐어 · 렌트 · 매매의 구분과 가격은 여기에 없다 — 글 페이지에서 읽는다. 시각이 없는 링크(메뉴 · 바로가기)는 글로 치지 않는다.
+function archiveList(html, baseUrl, seg, nowMs) {
+  const $ = cheerio.load(html); const items = []; const seen = new Set();
+  let origin = ''; try { origin = new URL(baseUrl).origin; } catch (_) { return { type: 'archive', items, next: '' }; }
+  $('a[href]').each((_, el) => {
+    const a = $(el); const href = absUrl(a.attr('href'), baseUrl); const id = idFrom(href, seg);
+    if (!id || id === 'new' || seen.has(id) || !href.startsWith(origin + '/' + seg + '/')) return;
+    let tm = a.find('time').first(); if (!tm.length) tm = a.closest('li').find('time').first();
+    let ms = tm.length ? Date.parse(tm.attr('datetime') || '') : 0;
+    const dm = /(\d{4})-(\d{2})-(\d{2})\s*$/.exec(clean(tm.length ? tm.text() : a.text()));
+    if (!ms && dm) ms = Date.parse(dm[0].trim() + 'T12:00:00+10:00');   // 날짜만 적힌 모양: 그날 낮 12시(브리즈번)
+    if (!ms) return;
+    if (ms > nowMs) ms = nowMs;
+    const c = a.clone(); c.find('time').remove();
+    const title = noContact(clean(c.text()).replace(/\s*\d{4}-\d{2}-\d{2}\s*$/, ''));
+    if (!title) return;
+    seen.add(id);
+    items.push({ extId: id, url: origin + '/' + seg + '/' + id, title: title.slice(0, 120), dateStr: brisDate(ms), approxMs: ms });
+  });
+  // 다음 쪽: 같은 주소에 ?before= 가 붙은 것만 받는다(다른 곳으로 가는 링크는 따라가지 않는다)
+  let next = ''; const self = String(baseUrl).split(/[?#]/)[0];
+  $('a[href]').each((_, el) => { if (next) return; const h = absUrl($(el).attr('href'), baseUrl); if (h.startsWith(self + '?before=') && h !== baseUrl) next = h; });
+  return { type: 'archive', items, next };
+}
+
 // ── 호주바다 글 페이지: 검색 엔진용 정보(JobPosting · RealEstateListing)에 제목 · 본문 · 동네 · 올린 시각이 있다 ──
 const EMP_KO = { FULL_TIME: '풀타임', PART_TIME: '파트타임', CONTRACTOR: '계약직', TEMPORARY: '캐주얼', OTHER: '' };
 // 글 페이지의 <time>: datetime 속성 → "9분 전" → "2026년 12월 12일"(날짜만 — 오늘이면 지금, 아니면 그날 낮 12시) 차례로 읽는다. 못 읽으면 0
@@ -257,6 +285,15 @@ function hojubadaDetail(html, seg, nowMs) {
     bodyFull: (emp ? emp + '\n' : '') + text.slice(0, 5000), bodyPublic: publicBody(text), phones: phonesOf($, null, text), postedAtMs: Date.parse(ld.datePosted || '') || timeTagMs($, nowMs),
     imageCount: Array.isArray(ld.image) ? ld.image.length : (ld.image ? 1 : 0), bodyLen: text.length };
   if (seg === 'jobs') { det.board = 'jobs'; const org = clean((ld.hiringOrganization || {}).name || ''); if (org) det.org = org.slice(0, 60); }
+  else {
+    // 12-12d: '전체 글' 목록에는 종류 · 가격이 없다 — 글 머리(제목 옆 칩 · 가격 줄)에서 읽는다. 목록에서 이미 정해 준 경우(옛 목록)는 index.js 가 그대로 쓴다
+    const art = $('h1').first().closest('article'); const leafs = leafTexts($, art.length ? art : $('body'));
+    const kind = (leafs.find(l => /^(쉐어|렌트|하숙|매매)$/.test(l.text)) || {}).text || '';
+    if (kind) { det.kind = kind; if (kind === '렌트') det.board = 'rent'; }
+    const pr = leafs.find(l => /^(주|월)\s*\$?\s*\d{2,5}/.test(l.text) || /^\$\s*[\d,]{2,9}/.test(l.text));
+    if (pr) det.priceText = noContact(pr.text).slice(0, 40);
+    det.kindRead = kind || 'no-label';
+  }
   return det;
 }
 
@@ -309,6 +346,7 @@ function qvisionDetail(html) {
 
 // 사이트별 읽는 장치 — sources.js 의 parser 이름으로 고른다. 이름이 없으면 전과 같이 그누보드(선브리즈번) 자동 판별
 function parseListFor(parser, html, baseUrl, seg, nowMs) {
+  if (parser === 'archive') return archiveList(html, baseUrl, seg, nowMs);   // 12-12d
   if (parser === 'hojunara') return { type: 'hojunara', items: hojunaraList(html, baseUrl, seg, nowMs) };
   if (parser === 'hojubada') return { type: 'hojubada', items: hojubadaList(html, baseUrl, seg, nowMs) };
   if (parser === 'qvision') return { type: 'qvision', items: qvisionList(html, baseUrl, seg) };
@@ -322,4 +360,4 @@ function parseDetailFor(parser, html, seg, nowMs) {
 }
 
 module.exports = { gnuboardWebzine, gnuboardTable, parseList, parseDetail, clean, noContact, parseDate, digitsOnly,
-  parseListFor, parseDetailFor, hojunaraList, hojunaraDetail, hojubadaList, hojubadaDetail, qvisionList, qvisionDetail, relMs, normPhone, ldObjects };
+  parseListFor, parseDetailFor, hojunaraList, hojunaraDetail, hojubadaList, hojubadaDetail, qvisionList, qvisionDetail, relMs, normPhone, ldObjects, archiveList };

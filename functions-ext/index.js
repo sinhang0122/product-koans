@@ -13,6 +13,7 @@
 //  - 12-12b: 사이트마다 방식이 다르다(sources.js 의 vault · show). 퀸비전 = ext_posts(목록) + ext_vault / 호주나라 · 호주바다 = ext_ads(목록에 안 나옴) + ext_vault.
 //           ext_vault(본문 · 전화번호)와 ext_ads 는 규칙에 match 가 없어 화면에서는 읽을 수 없다. 공개 문서에는 서버가 본문에서 읽은 필터 칸(fx, derive.js)만 적는다.
 //  - 12-12c: 글 하나 내리기(extAdmin findPost · hidePost · unhidePost · listHidden) · 번호 막기(ext_block) · 내 글 찾기(extMine — 문자 인증한 번호가 적힌 글을 본인에게만). 맨 아래 묶음 참고.
+//  - 12-12d: 호주나라 · 호주바다는 '전체 글' 주소(/archive/…)를 읽는다 — 새 글 쪽 2쪽 + 옛 글 쪽 2쪽씩 이어 읽어 14일치를 채우고(ext_sources.backfill), 글 페이지를 아직 못 읽은 글(pending)은 다음 실행에 이어 읽는다.
 //  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 functions-ext/.env 의 GEOCODE_KEY(Geocoding API 전용 키)가 있을 때만 구글에 묻고 geo_cache 에 저장.
 // ═══════════════════════════════════════════════════════════════════
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -117,6 +118,8 @@ const colOf = src => db().collection(src && src.show === 'ad' ? 'ext_ads' : 'ext
 const vaultCol = () => db().collection('ext_vault');
 const STATE_CODE = { NSW: 'nsw', VIC: 'vic', QLD: 'qld', WA: 'wa', SA: 'sa', TAS: 'tas', ACT: 'act', NT: 'nt' };
 const MAX_TRIES = 6;             // 글 페이지를 여섯 번 읽어도 못 읽으면 그 글은 더 받으러 가지 않는다
+const NEW_PAGES = 2;             // 12-12d: '전체 글' 주소 — 실행마다 새 글 쪽 2쪽(100건)
+const BACKFILL_PAGES = 2;        // 12-12d: 그리고 옛 글 쪽으로 2쪽씩 이어 읽는다(14일 전까지)
 // 12-12c: 전화번호를 견줄 때 쓰는 한 가지 모양(0 으로 시작하는 10자리). +61 · 61 · 0 없이 적힌 것도 같은 번호로 본다
 const localPhone = s => {
   let d = String(s == null ? '' : s).replace(/[^\d+]/g, '');
@@ -132,16 +135,23 @@ async function runBoard(srcId, src, b, opts, cfg) {
   const cutoffMs = Date.now() - WINDOW_DAYS * 86400000;
   let cap = opts.full ? (opts.pageCap || PAGES_FULL) : PAGES_QUICK;
   if (b.pages) cap = Math.min(cap, b.pages);   // 쪽 넘김이 자바스크립트인 사이트는 첫 쪽만
+  if (b.cursor) cap = NEW_PAGES;               // 12-12d: '전체 글' 주소는 쪽 번호가 없다 — 아래의 다음 쪽 주소를 따라간다
+  const listKind = b.list || src.parser;
+  const base0 = String(b.url(1)).split(/[?#]/)[0];
+  const okNext = u => (typeof u === 'string' && u.startsWith(base0 + '?before=')) ? u : '';   // 같은 게시판의 다음 쪽 주소만 따라간다
+  let nextUrl = '', atEnd = false;
   const deadline = opts.deadline || (Date.now() + RUN_BUDGET_MS);
   const seen = new Map();
   let pages = 0, stop = false, type = '';
   for (let p = 1; p <= cap && !stop && Date.now() < deadline; p++) {
-    const url = b.url(p);
+    const url = (b.cursor && p > 1) ? nextUrl : b.url(p);
+    if (!url) break;
     const html = await fetchHtml(url);
     pages++;
-    const parsed = parseListFor(src.parser, html, url, b.seg, Date.now());
+    const parsed = parseListFor(listKind, html, url, b.seg, Date.now());
     type = parsed.type;
     if (!parsed.items.length) break;
+    if (b.cursor) { nextUrl = okNext(parsed.next); atEnd = !nextUrl; }
     let olderOnPage = 0;
     for (const it of parsed.items) {
       const ms = dayMs(it.dateStr);
@@ -151,6 +161,27 @@ async function runBoard(srcId, src, b, opts, cfg) {
     }
     if (olderOnPage >= parsed.items.length) stop = true;   // 한 쪽이 전부 14일보다 오래되면 끝
     if (p < cap && !stop) await sleep(DELAY_MS);
+  }
+  // 12-12d: 지난 14일치 채우기 — 실행마다 BACKFILL_PAGES 쪽씩 옛 글 쪽으로 이어 읽는다. 14일보다 오래된 쪽이나 끝에 닿으면 done.
+  //   빈 쪽이 오면(상대 사이트가 잠깐 다른 화면을 준 경우) 상태를 바꾸지 않고 다음 실행에 같은 자리부터 다시 읽는다.
+  let bf = null;
+  if (b.cursor) {
+    const st = ((cfg && cfg.backfill) || {})[b.key] || {};
+    bf = { next: okNext(st.next), done: st.done === true };
+    if (!bf.done && !bf.next && (stop || atEnd)) bf.done = true;   // 새 글 쪽만으로 14일이 끝났거나 더 옛 글이 없다
+    let u = bf.next || nextUrl;
+    for (let i = 0; i < BACKFILL_PAGES && u && !bf.done && Date.now() < deadline; i++) {
+      await sleep(DELAY_MS);
+      const html = await fetchHtml(u); pages++;
+      const parsed = parseListFor(listKind, html, u, b.seg, Date.now());
+      if (!parsed.items.length) break;
+      let older = 0;
+      for (const it of parsed.items) { const ms = dayMs(it.dateStr); if (!ms) continue; if (ms < cutoffMs) { older++; continue; } if (!seen.has(it.extId)) seen.set(it.extId, it); }
+      const nx = okNext(parsed.next);
+      if (older >= parsed.items.length || !nx) { bf.done = true; bf.next = ''; break; }
+      bf.next = nx; u = nx;
+    }
+    bf.at = Date.now();
   }
   // 12-12c: 운영자 · 글쓴이가 내린 글(opHidden)은 다시 수집돼도 올리지 않는다. 막아 둔 번호(ext_block)의 글은 넣지 않는다
   const blocked = opts.blocked || new Set();
@@ -199,25 +230,26 @@ async function runBoard(srcId, src, b, opts, cfg) {
   const privCol = db().collection('ext_private');
   let details = 0, detailErr = 0;
   if (fullMode || src.vault) {
-    for (const [id, entry] of docs) {
+    const doDetail = async (id, entry) => {
       const { d, it } = entry;
       const ex = existing.get(id);
       if (src.vault) {
-        if (ex && ex.bodyAt && ex.title === d.title && !ex.gone) { entry.keep = true; continue; }           // 이미 읽은 글 — 글 페이지에서 정한 분류 · 숨김을 그대로 둔다(내려갔다 다시 보이는 글은 다시 읽는다)
-        if (ex && !ex.bodyAt && (Number(ex.tries) || 0) >= MAX_TRIES) { entry.keep = true; continue; }      // 여러 번 못 읽은 글
-      } else if (ex && ex.bodyAt) continue;
-      if (details >= DETAIL_CAP || Date.now() > deadline) continue;
+        if (ex && ex.bodyAt && ex.title === d.title && !ex.gone) { entry.keep = true; return; }           // 이미 읽은 글 — 글 페이지에서 정한 분류 · 숨김을 그대로 둔다(내려갔다 다시 보이는 글은 다시 읽는다)
+        if (ex && !ex.bodyAt && (Number(ex.tries) || 0) >= MAX_TRIES) { entry.keep = true; return; }      // 여러 번 못 읽은 글
+      } else if (ex && ex.bodyAt) return;
+      if (details >= DETAIL_CAP || Date.now() > deadline) return;
       try {
         await sleep(DELAY_MS);
         const html = await fetchHtml(it.url);
         const det = parseDetailFor(src.parser, html, b.seg, Date.now());
         details++;
-        if (!det) { if (src.vault) d.tries = (Number(ex && ex.tries) || 0) + 1; continue; }
+        if (!det) { if (src.vault) { d.tries = (Number(ex && ex.tries) || 0) + 1; if (gate && d.tries >= MAX_TRIES) d.pending = false; } return; }   // 12-12d: 여섯 번 못 읽으면 밀린 글 줄에서 뺀다
         if (src.vault) {
           d.bodyAt = TS.now(); d.hasDetail = true; d.hasPhone = false; d.imageCount = det.imageCount || 0; d.pending = false; d.tries = 0;
           const pm = det.postedAtMs || minuteMs(det.postedAtStr); if (pm) d.postedAt = TS.fromMillis(pm);
-          if ((det.phones || []).some(x => blocked.has(localPhone(x)))) { d.visible = false; d.opHidden = true; d.opBy = 'block'; d.opNote = '막아 둔 번호'; d.opAt = TS.now(); continue; }   // 12-12c: 본문 · 전화번호를 보관하지 않는다
-          if (det.skip) { d.visible = false; d.skipped = String(det.skip).slice(0, 20); continue; }   // 구직 · 매매 · 분류 모름 — 넣지 않는다(다시 받지 않게 표시만)
+          if ((det.phones || []).some(x => blocked.has(localPhone(x)))) { d.visible = false; d.opHidden = true; d.opBy = 'block'; d.opNote = '막아 둔 번호'; d.opAt = TS.now(); return; }   // 12-12c: 본문 · 전화번호를 보관하지 않는다
+          if (!det.skip && det.kindRead && !d.kind && (det.kindRead === '매매' || det.kindRead === 'no-label')) det.skip = det.kindRead;   // 12-12d: 종류를 글 페이지에서만 아는 경우(호주바다 '전체 글')
+          if (det.skip) { d.visible = false; d.skipped = String(det.skip).slice(0, 20); return; }   // 구직 · 매매 · 분류 모름 — 넣지 않는다(다시 받지 않게 표시만)
           if (det.board) d.board = det.board;
           if (det.kind) d.kind = det.kind;
           if (det.suburbEn && !d.suburbEn) d.suburbEn = det.suburbEn;
@@ -226,17 +258,34 @@ async function runBoard(srcId, src, b, opts, cfg) {
           if (STATE_CODE[det.stateText]) d.state = STATE_CODE[det.stateText];
           d.fx = derive({ board: d.board, kind: d.kind, category: d.category, title: d.title, body: det.bodyFull || '' });
           d.visible = d.postedAt.toMillis() >= cutoffMs;   // 14일이 지난 글(오래 걸려 있는 광고 글 등)은 처음부터 보이지 않게
-          if (!d.visible) { d.expired = true; continue; }
+          if (!d.visible) { d.expired = true; return; }
           await vaultCol().doc(id).set({ source: srcId, boardKey: b.key, board: d.board, title: d.title, url: d.url, body: det.bodyFull || '', phones: det.phones || [], postedAt: d.postedAt, updatedAt: TS.now() });
-          continue;
+          return;
         }
         d.body = det.bodyPublic; d.bodyAt = TS.now(); d.hasDetail = true; d.imageCount = det.imageCount || 0;
         const pm = minuteMs(det.postedAtStr); if (pm) d.postedAt = TS.fromMillis(pm);
         const phones = Array.from(new Set([it.phoneText, ...(det.phones || [])].filter(Boolean)));
-        if (phones.some(x => blocked.has(localPhone(x)))) { delete d.body; d.hasDetail = false; d.hasPhone = false; d.visible = false; d.opHidden = true; d.opBy = 'block'; d.opNote = '막아 둔 번호'; d.opAt = TS.now(); continue; }   // 12-12c
+        if (phones.some(x => blocked.has(localPhone(x)))) { delete d.body; d.hasDetail = false; d.hasPhone = false; d.visible = false; d.opHidden = true; d.opBy = 'block'; d.opNote = '막아 둔 번호'; d.opAt = TS.now(); return; }   // 12-12c
         d.hasPhone = phones.length > 0;
         if (phones.length) await privCol.doc(id).set({ phone: phones[0], phones: phones.slice(0, 3), source: srcId, boardKey: b.key, updatedAt: TS.now() }, { merge: true });
-      } catch (e) { detailErr++; if (src.vault) d.tries = (Number(ex && ex.tries) || 0) + 1; logger.warn('[ext] detail 실패', id, e.message || e); }
+      } catch (e) { detailErr++; if (src.vault) { d.tries = (Number(ex && ex.tries) || 0) + 1; if (gate && d.tries >= MAX_TRIES) d.pending = false; } logger.warn('[ext] detail 실패', id, e.message || e); }
+    };
+    for (const [id, entry] of docs) await doDetail(id, entry);
+    // 12-12d: 밀린 글 — 목록에서는 봤지만 글 페이지를 아직 못 읽은 글(pending)을 이어서 읽는다. 한 실행의 한도(DETAIL_CAP)는 같다.
+    //   '전체 글'을 옛 글 쪽으로 읽으면 한 번에 100건씩 들어오는데 글 페이지는 40건씩만 읽으므로, 남은 글은 여기서 차례로 읽는다.
+    if (gate && Date.now() < deadline) {
+      const rows = [];
+      (await col.where('source', '==', srcId).where('boardKey', '==', b.key).where('pending', '==', true).limit(DETAIL_CAP * 3).get()).forEach(s => rows.push([s.id, s.data() || {}]));
+      for (const [id, ex] of rows) {
+        if (docs.has(id) || ex.opHidden) continue;
+        const pms = ex.postedAt && ex.postedAt.toMillis ? ex.postedAt.toMillis() : 0;
+        if (pms && pms < cutoffMs) { docs.set(id, { d: { pending: false, visible: false, expired: true }, it: { url: ex.url }, queued: true }); existing.set(id, ex); continue; }   // 읽기 전에 14일이 지난 글
+        if (details >= DETAIL_CAP || Date.now() > deadline) break;
+        if (!ex.url) continue;
+        const entry = { d: { ...ex }, it: { url: ex.url, extId: ex.extId }, queued: true };
+        docs.set(id, entry); existing.set(id, ex);
+        await doDetail(id, entry);
+      }
     }
   }
   const same = (a, b2) => a && a.visible === true && a.title === b2.title && (a.price || null) === (b2.price || null) && (a.kind || '') === (b2.kind || '') && (a.suburb || '') === (b2.suburb || '') && (a.category || '') === (b2.category || '') && (a.moveIn || '') === (b2.moveIn || '') && a.board === b2.board && !b2.bodyAt;
@@ -262,21 +311,24 @@ async function runBoard(srcId, src, b, opts, cfg) {
       if (ex.visible !== true) continue;
       const ms = msOf(ex);
       if (ms && ms < cutoffMs) { await put(col.doc(id), { visible: false, expired: true, hiddenAt: TS.now() }, true); if (src.vault) await del(vaultCol().doc(id)); expired++; continue; }   // vault: 14일이 지나면 본문 · 전화번호를 지운다
-      if (b.pages) continue;   // 첫 쪽만 보는 게시판은 '원문에서 내려감' 판정을 하지 않는다(첫 쪽에서 밀려난 것과 구별할 수 없다)
+      if (b.pages || b.cursor) continue;   // 첫 쪽만 보는 게시판 · '전체 글'을 이어 읽는 게시판(12-12d)은 '원문에서 내려감' 판정을 하지 않는다(첫 쪽에서 밀려난 것과 구별할 수 없다)
       const miss = (Number(ex.missCount) || 0) + 1;
       if (miss >= MISS_LIMIT) { await put(col.doc(id), { visible: false, gone: true, missCount: miss, hiddenAt: TS.now() }, true); if (src.vault) await del(vaultCol().doc(id)); gone++; }
       else await put(col.doc(id), { missCount: miss }, true);
     }
   }
   await flush();
-  return { key: b.key, type, pages, found: seen.size, kept: docs.size, written, expired, gone, details, detailErr };
+  const out = { key: b.key, type, pages, found: seen.size, kept: docs.size, written, expired, gone, details, detailErr };
+  if (bf) out.backfill = bf;
+  return out;
 }
 
 // ── 사이트 설정 문서(ext_sources) 보장 ──
 async function ensureSource(id, src) {
   const ref = db().collection('ext_sources').doc(id);
   const snap = await ref.get();
-  const base = { name: src.name, home: src.home || '', state: src.state, boards: (src.boards || []).map(b => b.key), hasParser: (src.boards || []).length > 0, todo: src.todo || '' };
+  const base = { name: src.name, home: src.home || '', state: src.state, boards: (src.boards || []).map(b => b.key), hasParser: (src.boards || []).length > 0, todo: src.todo || '',
+    vault: !!src.vault, show: src.show || '' };   // 12-12d: 관리자 화면이 '본문을 가져오지 않는 사이트'를 알아보게(모드 고르기를 막는다)
   if (!snap.exists) {
     const init = { ...base, enabled: !!src.defaultEnabled, mode: src.defaultMode || 'link', counts: {}, createdAt: TS.now(), updatedAt: TS.now() };
     await ref.set(init, { merge: true });
@@ -344,7 +396,7 @@ async function purgeSource(srcId) {
       if (snap.size < 400) break;
     }
   }
-  await db().collection('ext_sources').doc(srcId).set({ enabled: false, counts: { accom: 0, rent: 0, jobs: 0 }, hasVisible: false, purgedAt: TS.now(), updatedAt: TS.now() }, { merge: true });
+  await db().collection('ext_sources').doc(srcId).set({ enabled: false, counts: { accom: 0, rent: 0, jobs: 0 }, hasVisible: false, purgedAt: TS.now(), updatedAt: TS.now(), backfill: FV.delete() }, { merge: true });   // 12-12d: 다시 켜면 14일치를 처음부터 다시 채운다
   return { deleted };
 }
 
@@ -382,6 +434,9 @@ async function runBoards(id, src, cfg, opts, ref) {
     await sleep(DELAY_MS);
   }
   const counts = await countsFor(id);
+  const bfAll = { ...((cfg && cfg.backfill) || {}) }; let hasBf = false;
+  boards.forEach(r => { if (r && r.backfill) { bfAll[r.key] = r.backfill; hasBf = true; } });
+  if (hasBf) await ref.set({ backfill: bfAll }, { merge: true });   // 12-12d: 옛 글을 어디까지 읽었는지
   await ref.set({ runningAt: null, lastRunAt: TS.now(), lastMode: opts.full ? 'full' : 'quick', lastError: errors.join(' · ').slice(0, 500) || '', lastBoards: boards, counts, hasVisible: true, runs: FV.increment(1), updatedAt: TS.now() }, { merge: true });
   return { id, mode: cfg.mode, boards, errors, counts };
 }

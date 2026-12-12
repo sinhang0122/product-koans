@@ -19,7 +19,9 @@ const get = async url => {
 };
 (async () => {
   const url = b.url(Number(pageArg) || 1);
-  const { type, items } = parseListFor(src.parser, await get(url), url, b.seg, Date.now());
+  const parsedList = parseListFor(b.list || src.parser, await get(url), url, b.seg, Date.now());   // 12-12d: '전체 글' 주소를 읽는 게시판은 b.list
+  const { type, items } = parsedList;
+  if (b.cursor) console.log('다음 쪽 주소:', parsedList.next ? parsedList.next.replace(/before=.*/, 'before=…') : '(없음)');
   const live = items.filter(it => !it.skip);
   console.log('type:', type, '| items:', items.length, '| 넣지 않는 글(구직 · 매매 등):', items.length - live.length);
   let pins = 0;

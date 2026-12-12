@@ -162,6 +162,21 @@ assert.strictEqual(qR.items[1].priceText, '$285'); assert.strictEqual(qR.items[1
 const qd = P.parseDetailFor('qvision', fx('qvision-detail.html'), 'realestate', NOW);
 assert.strictEqual(qd.postedAtStr, '2026-11-04 22:01'); assert.deepStrictEqual(qd.phones, ['0491570156', '0491570157']);
 assert.ok(/주당 : \$285/.test(qd.bodyFull) && !/0491/.test(qd.bodyPublic) && !/kakao/.test(qd.bodyFull));
+// 12-12d: '전체 글' 목록(/archive/<seg>)
+const aR = P.parseListFor('archive', fx('hojunara-archive-recruit.html'), 'https://hojunara.com/archive/recruit', 'recruit', NOW);
+assert.strictEqual(aR.type, 'archive');
+assert.deepStrictEqual(aR.items.map(i => [i.extId.slice(-4), i.dateStr, i.url]), [['0001', '2026-11-05', 'https://hojunara.com/recruit/AAAAbbbbCCCCdddd0001'], ['0002', '2026-11-05', 'https://hojunara.com/recruit/AAAAbbbbCCCCdddd0002']], '메뉴 · 글쓰기 · 다른 사이트 링크는 글이 아니다');
+assert.strictEqual(aR.items[0].approxMs, Date.parse('2026-11-04T23:35:39.958Z')); assert.strictEqual(aR.items[0].title, '(견본) 스트라스필드 카페 풀타임 구인', '제목의 전화번호는 뺀다');
+assert.strictEqual(aR.next, 'https://hojunara.com/archive/recruit?before=2026-11-04T20%3A00%3A00.000Z', '다음 쪽 주소');
+assert.strictEqual(P.parseListFor('archive', fx('hojunara-archive-recruit.html'), 'https://hojunara.com/archive/realestate', 'realestate', NOW).items.length, 0, '다른 게시판의 글은 읽지 않는다');
+assert.strictEqual(P.parseListFor('archive', fx('hojunara-archive-recruit.html').replace('https://hojunara.com/archive/recruit?before=', 'https://example.com/archive/recruit?before='), 'https://hojunara.com/archive/recruit', 'recruit', NOW).next, '', '다른 곳으로 가는 다음 쪽 주소는 받지 않는다');
+const aB = P.parseListFor('archive', fx('hojubada-archive-jobs.html'), 'https://hojubada.com/archive/jobs', 'jobs', NOW);
+assert.deepStrictEqual(aB.items.map(i => [i.extId.slice(-4), i.approxMs]), [['7777', Date.parse('2026-11-04T12:00:00+10:00')], ['0001', Date.parse('2026-11-04T12:00:00+10:00')]], '날짜만 적힌 줄은 그날 낮 12시');
+assert.strictEqual(aB.next, '');
+const hS = P.parseDetailFor('hojubada', fx('hojubada-detail-housing-share.html'), 'housing', NOW), hR = P.parseDetailFor('hojubada', fx('hojubada-detail-housing-rent.html'), 'housing', NOW), hX = P.parseDetailFor('hojubada', fx('hojubada-detail-housing-sale.html'), 'housing', NOW);
+assert.deepStrictEqual([hS.kind, hS.board || '', hS.priceText, hS.suburbEn, hS.kindRead], ['쉐어', '', '주 240(빌 포함)', 'Melbourne', '쉐어']);
+assert.deepStrictEqual([hR.kind, hR.board, hR.priceText, hR.kindRead], ['렌트', 'rent', '주 620', '렌트']); assert.strictEqual(hX.kindRead, '매매');
+assert.deepStrictEqual(hS.phones, ['0491570158']);
 // 이름이 없으면 전과 같이(선브리즈번)
 assert.strictEqual(P.parseListFor(undefined, fs.readFileSync(path.join(__dirname, 'fixtures', 'sunbrisbane-home.html'), 'utf8'), 'https://www.sunbrisbane.com/brsb/bbs/board.php?bo_table=home', undefined, NOW).type, 'webzine');
 // 서버의 필터 읽기(derive.js)는 화면(public/koaus-ext.js)과 글자까지 같아야 한다
@@ -174,4 +189,4 @@ if (fs.existsSync(cliPath)) {
   console.log('derive 같음');
 }
 assert.deepStrictEqual(derive({ board: 'jobs', title: '카페 풀타임', body: '시급 $28 세컨 가능' }), { rooms: [], types: [], props: [], emp: ['fulltime'], payHour: 28, visa: true });
-console.log('12-12b parsers OK — 호주나라', hnJ.items.length + hnR.items.length, '· 호주바다', hbJ.items.length + hbH.items.length, '· 퀸비전', qJ.items.length + qR.items.length);
+console.log('12-12d parsers OK — 호주나라', hnJ.items.length + hnR.items.length, '· 호주바다', hbJ.items.length + hbH.items.length, '· 퀸비전', qJ.items.length + qR.items.length, '· 전체 글', aR.items.length + aB.items.length);

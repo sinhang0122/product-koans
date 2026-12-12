@@ -30,6 +30,8 @@ const SOURCES = {
   //   show: 'ad'   → 쉐어 · 렌트 · 구인 목록(ext_posts)에 넣지 않고 ext_ads 에 따로 둔다. 글 페이지를 읽어 분류(구인 · 쉐어 …)가 정해진 뒤에만 visible.
   //                  사용자 전달(12-12): 호주나라 · 호주바다는 "우리 사이트에 글 올라가는 거는 안되지만 수집은 해도 돼", 광고 형식으로 띄우고 누르면 그쪽 사이트가 열리게.
   //   pages: 1     → 쪽 넘김이 자바스크립트라 첫 쪽만 본다. 이런 게시판은 '원문에서 내려감' 판정을 하지 않는다(첫 쪽에서 밀려난 것과 구별할 수 없다) — 14일 뒤에 내린다.
+  //   list: 'archive' + cursor: true (12-12d) → '전체 글' 주소(/archive/<seg>)를 읽는다. 쪽 번호가 아니라 맨 아래 '이전 글 더 보기'(?before=<시각>)를 따라간다.
+  //                  실행마다 새 글 쪽 2쪽 + 옛 글 쪽 2쪽씩 이어 읽어 14일치를 채운다(어디까지 읽었는지는 ext_sources.backfill). 이런 게시판도 '원문에서 내려감' 판정은 하지 않는다.
   qvision: {
     name: '퀸비전', home: 'https://www.qldvision.com.au/', state: 'qld', defaultEnabled: false, defaultMode: 'link', parser: 'qvision', vault: true,
     todo: '목록에는 제목 · 가격 · 동네 · 원문 링크만. 약관 18조(사전 승낙)',   // 12-12a: 주소 고침(qvision.com.au 는 틀린 주소). 12-12 에 읽은 robots.txt 는 이름 붙인 로봇(AI 학습 · SEO)만 통째로 막고, 그 밖의 로봇은 /adm · /data 등만 막는다
@@ -41,18 +43,18 @@ const SOURCES = {
   melbhanul: { name: '멜번하늘', home: '',                            state: 'vic', defaultEnabled: false, defaultMode: 'link', boards: [], todo: '자동 수집 금지 문구. 주소·구조 확인 필요' },
   hojunara: {
     name: '호주나라', home: 'https://hojunara.com/', state: 'nsw', defaultEnabled: false, defaultMode: 'link', parser: 'hojunara', vault: true, show: 'ad', geo: false,
-    todo: '목록에 올리지 않음 — 수집만(광고 형식 칸은 다음 묶음). 운영자가 메일로 확인(12-12)',
+    todo: '목록에 올리지 않음 — 수집만(지도 핀 · 광고 형식 줄은 다음 묶음). 운영자가 메일로 확인(12-12)',
     boards: [
-      { key: 'realestate', seg: 'realestate', board: 'accom', region: '시드니', pages: 1, url: () => 'https://hojunara.com/realestate' },
-      { key: 'recruit',    seg: 'recruit',    board: 'jobs',  region: '시드니', pages: 1, url: () => 'https://hojunara.com/recruit' },
+      { key: 'realestate', seg: 'realestate', board: 'accom', region: '시드니', list: 'archive', cursor: true, url: () => 'https://hojunara.com/archive/realestate' },
+      { key: 'recruit',    seg: 'recruit',    board: 'jobs',  region: '시드니', list: 'archive', cursor: true, url: () => 'https://hojunara.com/archive/recruit' },
     ],
   },
   hojubada: {
     name: '호주바다', home: 'https://hojubada.com/', state: 'vic', defaultEnabled: false, defaultMode: 'link', parser: 'hojubada', vault: true, show: 'ad', geo: false,
-    todo: '목록에 올리지 않음 — 수집만(광고 형식 칸은 다음 묶음). 운영자가 메일로 확인(12-12)',
+    todo: '목록에 올리지 않음 — 수집만(지도 핀 · 광고 형식 줄은 다음 묶음). 운영자가 메일로 확인(12-12)',
     boards: [
-      { key: 'housing', seg: 'housing', board: 'accom', region: '멜번', pages: 1, url: () => 'https://hojubada.com/housing' },
-      { key: 'jobs',    seg: 'jobs',    board: 'jobs',  region: '멜번', pages: 1, url: () => 'https://hojubada.com/jobs' },
+      { key: 'housing', seg: 'housing', board: 'accom', region: '멜번', list: 'archive', cursor: true, url: () => 'https://hojubada.com/archive/housing' },
+      { key: 'jobs',    seg: 'jobs',    board: 'jobs',  region: '멜번', list: 'archive', cursor: true, url: () => 'https://hojubada.com/archive/jobs' },
     ],
   },
 };
