@@ -334,7 +334,23 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
   }
   const go = open;
 
-  Object.assign(api, { load, loadSources, loadStats, cardHtml, open, go, close, injectCss, modeOf });
+  // 12-12c: 내 글 옮기기 — 마이페이지 [KoAus 글로 옮기기]로 글쓰기 창에 채운 글(window.__koausExtImport = 가져온 글의 문서 id)을 등록하면,
+  //   서버(extMine done)가 인증 번호와 새 글의 주인을 다시 확인한 뒤 가져온 글을 내린다(같은 글이 두 번 보이지 않게).
+  //   실패해도 새 글 등록에는 영향이 없다(가져온 글이 남아 있으면 마이페이지에서 [KoAus 에서 내리기]로 내릴 수 있다).
+  async function importDone(board, postId) {
+    let id = '';
+    try { id = String(window.__koausExtImport || ''); window.__koausExtImport = ''; } catch (_) {}
+    if (!id || !postId) return false;
+    try {
+      const mod = await import('https://www.gstatic.com/firebasejs/12.13.0/firebase-functions.js');
+      await mod.httpsCallable(mod.getFunctions(getApp(), 'australia-southeast1'), 'extMine', { timeout: 60000 })({ action: 'done', id, postId: String(postId), board: String(board || '') });
+    } catch (e) { try { console.warn('[koaus-ext] 옮긴 글 정리 실패', e); } catch (_) {} return false; }
+    const key = 'ext_' + id; delete api.byId[key];
+    Object.keys(api.raw).forEach(b => { const left = (api.raw[b] || []).filter(x => x.id !== key); if (left.length !== (api.raw[b] || []).length) { api.raw[b] = left; emit(b); } });
+    return true;
+  }
+
+  Object.assign(api, { load, loadSources, loadStats, cardHtml, open, go, close, injectCss, modeOf, importDone });
   window.koausExt = api;
   api.ready = (async () => {
     await loadSources(); await loadStats();

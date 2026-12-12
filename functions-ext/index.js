@@ -12,6 +12,7 @@
 //  - 관리자 호출(extAdmin): run(지금 수집·과거 글 되찾기) · hide(전부 숨김) · purge(전부 삭제) · stats(숫자 새로고침)
 //  - 12-12b: 사이트마다 방식이 다르다(sources.js 의 vault · show). 퀸비전 = ext_posts(목록) + ext_vault / 호주나라 · 호주바다 = ext_ads(목록에 안 나옴) + ext_vault.
 //           ext_vault(본문 · 전화번호)와 ext_ads 는 규칙에 match 가 없어 화면에서는 읽을 수 없다. 공개 문서에는 서버가 본문에서 읽은 필터 칸(fx, derive.js)만 적는다.
+//  - 12-12c: 글 하나 내리기(extAdmin findPost · hidePost · unhidePost · listHidden) · 번호 막기(ext_block) · 내 글 찾기(extMine — 문자 인증한 번호가 적힌 글을 본인에게만). 맨 아래 묶음 참고.
 //  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 functions-ext/.env 의 GEOCODE_KEY(Geocoding API 전용 키)가 있을 때만 구글에 묻고 geo_cache 에 저장.
 // ═══════════════════════════════════════════════════════════════════
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -116,6 +117,17 @@ const colOf = src => db().collection(src && src.show === 'ad' ? 'ext_ads' : 'ext
 const vaultCol = () => db().collection('ext_vault');
 const STATE_CODE = { NSW: 'nsw', VIC: 'vic', QLD: 'qld', WA: 'wa', SA: 'sa', TAS: 'tas', ACT: 'act', NT: 'nt' };
 const MAX_TRIES = 6;             // 글 페이지를 여섯 번 읽어도 못 읽으면 그 글은 더 받으러 가지 않는다
+// 12-12c: 전화번호를 견줄 때 쓰는 한 가지 모양(0 으로 시작하는 10자리). +61 · 61 · 0 없이 적힌 것도 같은 번호로 본다
+const localPhone = s => {
+  let d = String(s == null ? '' : s).replace(/[^\d+]/g, '');
+  if (d.startsWith('+61')) d = '0' + d.slice(3);
+  d = d.replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('61')) d = '0' + d.slice(2);
+  if (d.length === 9 && /^[2-9]/.test(d)) d = '0' + d;
+  return /^0[2-9]\d{8}$/.test(d) ? d : '';
+};
+const blockCol = () => db().collection('ext_block');   // 막아 둔 번호(문서 id = 번호) — 그 번호가 적힌 글은 넣지 않는다
+async function loadBlocked() { const out = new Set(); (await blockCol().limit(2000).get()).forEach(s => { const l = localPhone(s.id); if (l) out.add(l); }); return out; }
 async function runBoard(srcId, src, b, opts, cfg) {
   const cutoffMs = Date.now() - WINDOW_DAYS * 86400000;
   let cap = opts.full ? (opts.pageCap || PAGES_FULL) : PAGES_QUICK;
@@ -140,11 +152,17 @@ async function runBoard(srcId, src, b, opts, cfg) {
     if (olderOnPage >= parsed.items.length) stop = true;   // 한 쪽이 전부 14일보다 오래되면 끝
     if (p < cap && !stop) await sleep(DELAY_MS);
   }
+  // 12-12c: 운영자 · 글쓴이가 내린 글(opHidden)은 다시 수집돼도 올리지 않는다. 막아 둔 번호(ext_block)의 글은 넣지 않는다
+  const blocked = opts.blocked || new Set();
+  const opIds = new Set();
+  (await colOf(src).where('source', '==', srcId).where('boardKey', '==', b.key).where('opHidden', '==', true).get()).forEach(s => opIds.add(s.id));
   // 저장할 모양으로
   const gate = src.show === 'ad';
   const docs = new Map();
   for (const it of seen.values()) {
     if (it.skip) continue;   // 12-12b: 목록에서 이미 걸러지는 글(구직 · 방 구하는 글 · 매매)
+    if (opIds.has(`${srcId}_${b.key}_${it.extId}`)) continue;                      // 12-12c: 내린 글
+    if (it.phoneText && blocked.has(localPhone(it.phoneText))) continue;           // 12-12c: 막아 둔 번호(목록에 번호가 적힌 사이트)
     let board = it.board || b.board;
     if (board === 'jobs' && Array.isArray(src.skipCategories) && src.skipCategories.includes(it.category)) continue;
     if (board === 'accom' && /랜트|렌트/.test(it.kind || '')) board = 'rent';
@@ -198,6 +216,7 @@ async function runBoard(srcId, src, b, opts, cfg) {
         if (src.vault) {
           d.bodyAt = TS.now(); d.hasDetail = true; d.hasPhone = false; d.imageCount = det.imageCount || 0; d.pending = false; d.tries = 0;
           const pm = det.postedAtMs || minuteMs(det.postedAtStr); if (pm) d.postedAt = TS.fromMillis(pm);
+          if ((det.phones || []).some(x => blocked.has(localPhone(x)))) { d.visible = false; d.opHidden = true; d.opBy = 'block'; d.opNote = '막아 둔 번호'; d.opAt = TS.now(); continue; }   // 12-12c: 본문 · 전화번호를 보관하지 않는다
           if (det.skip) { d.visible = false; d.skipped = String(det.skip).slice(0, 20); continue; }   // 구직 · 매매 · 분류 모름 — 넣지 않는다(다시 받지 않게 표시만)
           if (det.board) d.board = det.board;
           if (det.kind) d.kind = det.kind;
@@ -214,6 +233,7 @@ async function runBoard(srcId, src, b, opts, cfg) {
         d.body = det.bodyPublic; d.bodyAt = TS.now(); d.hasDetail = true; d.imageCount = det.imageCount || 0;
         const pm = minuteMs(det.postedAtStr); if (pm) d.postedAt = TS.fromMillis(pm);
         const phones = Array.from(new Set([it.phoneText, ...(det.phones || [])].filter(Boolean)));
+        if (phones.some(x => blocked.has(localPhone(x)))) { delete d.body; d.hasDetail = false; d.hasPhone = false; d.visible = false; d.opHidden = true; d.opBy = 'block'; d.opNote = '막아 둔 번호'; d.opAt = TS.now(); continue; }   // 12-12c
         d.hasPhone = phones.length > 0;
         if (phones.length) await privCol.doc(id).set({ phone: phones[0], phones: phones.slice(0, 3), source: srcId, boardKey: b.key, updatedAt: TS.now() }, { merge: true });
       } catch (e) { detailErr++; if (src.vault) d.tries = (Number(ex && ex.tries) || 0) + 1; logger.warn('[ext] detail 실패', id, e.message || e); }
@@ -344,7 +364,10 @@ async function runSource(id, opts) {
   const runningMs = cfg.runningAt && cfg.runningAt.toMillis ? cfg.runningAt.toMillis() : 0;
   if (runningMs && Date.now() - runningMs < 12 * 60000 && !opts.force) return { id, skipped: 'running', note: '이미 수집이 돌고 있습니다(' + Math.max(1, Math.round((Date.now() - runningMs) / 60000)) + '분 전에 시작). 끝난 뒤 다시 눌러 주십시오 — 겹쳐 돌면 상대 사이트에 요청이 두 배로 간다.' };
   await ref.set({ runningAt: TS.now() }, { merge: true });
-  try { return await runBoards(id, src, cfg, opts, ref); }
+  try {
+    if (!opts.blocked) opts.blocked = await loadBlocked();   // 12-12c: 막아 둔 번호(한 실행에 한 번 읽는다)
+    return await runBoards(id, src, cfg, opts, ref);
+  }
   catch (e) {   // 12-12b: 중간에 멈춰도 '실행 중' 표시를 지우고 이유를 남긴다(전에는 12분 동안 표시가 남았다)
     try { await ref.set({ runningAt: null, lastError: ('중단: ' + String((e && e.message) || e)).slice(0, 500), updatedAt: TS.now() }, { merge: true }); } catch (_) { /* 표시를 못 지워도 원래 오류를 올린다 */ }
     throw e;
@@ -418,6 +441,11 @@ exports.extAdmin = onCall({ timeoutSeconds: 540, memory: '512MiB' }, async (req)
   const withStats = async r => { try { await refreshStats(); } catch (e) { logger.error('[ext] stats 실패', e); r.statsError = String((e && e.message) || e).slice(0, 300); } return r; };
   try {
     if (action === 'stats') return await refreshStats();
+    // 12-12c: 글 하나만 내리기
+    if (action === 'findPost') return await adminFind((req.data || {}).q);
+    if (action === 'hidePost') return await withStats(await adminHide((req.data || {}).id, (req.data || {}).blockPhone === true));
+    if (action === 'unhidePost') return await adminUnhide((req.data || {}).id);
+    if (action === 'listHidden') return await adminListHidden();
     if (!SOURCES[source]) throw new HttpsError('invalid-argument', '모르는 사이트입니다.');
     const deadline = Date.now() + RUN_BUDGET_MS;
     if (action === 'run') return await withStats(await runSource(source, { full: true, pageCap: Math.min(Math.max(Number(pages) || PAGES_FULL, 1), 60), trigger: 'admin', deadline }));   // 12-12b: 겹쳐 돌지 않는다(force 뺌) — 이미 돌고 있으면 skipped: 'running'
@@ -432,4 +460,234 @@ exports.extAdmin = onCall({ timeoutSeconds: 540, memory: '512MiB' }, async (req)
   }
 });
 
-module.exports._internal = { priceOf, genderOf, dayMs, minuteMs, todayStartMs };
+// ═══ 12-12c: 글 하나 내리기 · 번호 막기 · 내 글 찾기 ═══════════════════════════════
+//   사용자 결정(12-12 "6번 만들어주고 글 하나만 내리기도 같이 해줘"):
+//     ① 글 하나만 내리기 — 다시 수집돼도 올라오지 않는다  ② 그 번호의 글을 앞으로 가져오지 않기
+//     ③ 내 글 찾기 — 문자 인증을 마친 회원의 번호가 가져온 글에 적힌 번호와 같으면("어느 사이트든 같은 번호면") 본인에게만 알려 주고,
+//        KoAus 글로 옮기거나 내릴 수 있게 한다.
+//   · 번호는 서버 안에서만 견준다. 화면에는 '내 번호가 적힌 글'의 제목 · 날짜 · 사이트 이름만 간다 — 남의 번호 · 남의 글은 물어볼 방법이 없다.
+//   · 내린 글: visible:false + opHidden:true. 공개 문서의 본문과 ext_vault · ext_private(전화번호)를 지운다. runBoard 가 opHidden 글을 건너뛴다.
+//   · ext_block/{0 으로 시작하는 10자리}: 막아 둔 번호.  ext_claims: 누가 언제 무엇을 했는지(서버 전용 기록).
+//     둘 다 규칙에 match 가 없어 화면에서는 읽을 수 없다(firestore.rules 의 마지막 줄이 막는다).
+const claimCol = () => db().collection('ext_claims');
+const phoneForms = l => [l, '+61' + l.slice(1), '61' + l.slice(1), l.slice(1)];   // 선브리즈번 글의 번호는 적힌 모양 그대로(숫자만) 저장돼 있다
+const BOARD_COL = { accom: 'accom_posts', rent: 'rent_posts', jobs: 'jobs_posts' };
+const msAt = x => (x && x.toMillis ? x.toMillis() : 0);
+// 붙여 넣은 글자에서 문서 id 를 읽는다: KoAus 주소(accom.html?id=ext_…) · out.html?id=… · ext_… · 문서 id 그대로
+const cleanExtId = q => {
+  let s = String(q == null ? '' : q).trim().slice(0, 400);
+  const m = /[?&]id=([^&#\s]+)/.exec(s);
+  if (m) { try { s = decodeURIComponent(m[1]); } catch (_) { s = m[1]; } }
+  s = s.replace(/^ext_/, '');
+  return /^[A-Za-z0-9_\-]{3,160}$/.test(s) ? s : '';
+};
+async function findExtDoc(id) {
+  if (!id) return null;
+  for (const name of ['ext_posts', 'ext_ads']) {
+    const s = await db().collection(name).doc(id).get();
+    if (s.exists) return { id, ref: s.ref, data: s.data() || {}, col: name };
+  }
+  return null;
+}
+async function findExtByUrl(url) {   // 원래 사이트의 글 주소로 찾기
+  for (const name of ['ext_posts', 'ext_ads']) {
+    const snap = await db().collection(name).where('url', '==', url).limit(1).get();
+    let hit = null;
+    snap.forEach(s => { hit = hit || { id: s.id, ref: s.ref, data: s.data() || {}, col: name }; });
+    if (hit) return hit;
+  }
+  return null;
+}
+async function phonesOfPost(id) {
+  const out = new Set();
+  for (const name of ['ext_vault', 'ext_private']) {
+    const s = await db().collection(name).doc(id).get();
+    if (!s.exists) continue;
+    const d = s.data() || {};
+    [d.phone].concat(Array.isArray(d.phones) ? d.phones : []).forEach(p => { const l = localPhone(p); if (l) out.add(l); });
+  }
+  return Array.from(out);
+}
+async function idsByPhone(local) {
+  const ids = new Set(); const forms = phoneForms(local);
+  const add = snap => snap.forEach(s => ids.add(s.id));
+  add(await db().collection('ext_vault').where('phones', 'array-contains-any', forms).limit(200).get());
+  add(await db().collection('ext_private').where('phones', 'array-contains-any', forms).limit(200).get());
+  add(await db().collection('ext_private').where('phone', 'in', forms).limit(200).get());
+  return Array.from(ids);
+}
+// 글 하나 내리기: 화면에서 빼고, 본문 · 전화번호를 지우고, 다시 수집돼도 올라오지 않게 표시한다
+async function takeDown(hit, by, note, from) {
+  const upd = { visible: false, opHidden: true, opBy: by, opNote: String(note || '').slice(0, 80), opAt: TS.now(), hiddenAt: TS.now(), body: FV.delete(), hasPhone: false };
+  if (from) upd.opFrom = from;
+  await hit.ref.set(upd, { merge: true });
+  await db().collection('ext_vault').doc(hit.id).delete();
+  await db().collection('ext_private').doc(hit.id).delete();
+}
+async function recount(ids) {
+  for (const id of new Set(ids)) {
+    if (!SOURCES[id]) continue;
+    try { await db().collection('ext_sources').doc(id).set({ counts: await countsFor(id), updatedAt: TS.now() }, { merge: true }); }
+    catch (e) { logger.warn('[ext] recount 실패', id, e.message || e); }
+  }
+}
+// 번호 하나를 막고, 그 번호가 적힌 지금 글도 같이 내린다
+async function blockPhone(local, by, fromId) {
+  await blockCol().doc(local).set({ phone: local, by, from: fromId || '', at: TS.now() }, { merge: true });
+  let also = 0; const touched = [];
+  for (const oid of await idsByPhone(local)) {
+    if (oid === fromId) continue;
+    const h = await findExtDoc(oid);
+    if (!h || h.data.opHidden) continue;
+    await takeDown(h, by, '같은 번호의 글', fromId || '');
+    also++; touched.push(h.data.source);
+  }
+  return { also, touched };
+}
+const postView = h => ({
+  id: h.id, where: h.col, source: h.data.source || '', sourceName: h.data.sourceName || '', board: h.data.board || '', title: String(h.data.title || '').slice(0, 120), url: h.data.url || '',
+  visible: h.data.visible === true, opHidden: h.data.opHidden === true, opBy: h.data.opBy || '', opNote: h.data.opNote || '', opAt: msAt(h.data.opAt), postedAt: msAt(h.data.postedAt),
+});
+async function adminFind(q) {
+  const raw = String(q == null ? '' : q).trim().slice(0, 400);
+  let hit = await findExtDoc(cleanExtId(raw));
+  if (!hit && /^https?:\/\//i.test(raw)) hit = await findExtByUrl(raw);
+  if (!hit) return { found: false };
+  const phones = await phonesOfPost(hit.id);
+  const same = new Set();
+  for (const p of phones) (await idsByPhone(p)).forEach(x => { if (x !== hit.id) same.add(x); });
+  return { found: true, post: postView(hit), phones: phones.length, samePhone: same.size };
+}
+async function adminHide(idRaw, alsoBlock) {
+  const hit = await findExtDoc(cleanExtId(idRaw));
+  if (!hit) throw new HttpsError('not-found', '그 글을 찾지 못했습니다.');
+  if (hit.data.opHidden) return { id: hit.id, hidden: false, note: '이미 내린 글입니다.' };
+  const phones = await phonesOfPost(hit.id);   // 지우기 전에 읽는다
+  await takeDown(hit, 'admin', '운영자가 내림');
+  const out = { id: hit.id, hidden: true, phones: phones.length, blocked: 0, also: 0 };
+  const touched = [hit.data.source];
+  if (alsoBlock) {
+    for (const p of phones) { const r = await blockPhone(p, 'admin', hit.id); out.blocked++; out.also += r.also; touched.push(...r.touched); }
+    if (!phones.length) out.note = '이 글에는 저장해 둔 전화번호가 없어 번호는 막지 못했습니다. 글만 내렸습니다.';
+  }
+  await claimCol().doc(hit.id).set({ kind: 'admin-hide', blocked: out.blocked, at: TS.now() }, { merge: true });
+  await recount(touched);
+  return out;
+}
+async function adminUnhide(idRaw) {
+  const hit = await findExtDoc(cleanExtId(idRaw));
+  if (!hit) throw new HttpsError('not-found', '그 글을 찾지 못했습니다.');
+  if (!hit.data.opHidden) return { id: hit.id, restored: false, note: '내린 글이 아닙니다.' };
+  if (hit.data.opBy === 'owner') return { id: hit.id, restored: false, note: '글쓴이 본인이 내리거나 KoAus 글로 옮긴 글은 되돌리지 않습니다.' };
+  // 본문 · 전화번호는 지웠으므로 다음 수집 때 글 페이지를 다시 읽게 한다(bodyAt 을 지운다)
+  const clear = { opHidden: false, opBy: FV.delete(), opNote: FV.delete(), opAt: FV.delete(), opFrom: FV.delete(), bodyAt: FV.delete(), hasDetail: false, tries: 0, missCount: 0 };
+  await hit.ref.set(clear, { merge: true });
+  let also = 0, unblocked = 0;
+  // 이 글을 내리면서 막은 번호 · 같이 내린 글도 되돌린다
+  const bRefs = []; (await blockCol().where('from', '==', hit.id).limit(20).get()).forEach(s => bRefs.push(s.ref));
+  for (const r of bRefs) { await r.delete(); unblocked++; }
+  for (const name of ['ext_posts', 'ext_ads']) {
+    const refs = []; (await db().collection(name).where('opFrom', '==', hit.id).limit(100).get()).forEach(s => refs.push(s.ref));
+    for (const r of refs) { await r.set(clear, { merge: true }); also++; }
+  }
+  await claimCol().doc(hit.id).set({ kind: 'admin-unhide', at: TS.now() }, { merge: true });
+  return { id: hit.id, restored: true, also, unblocked, note: '원래 사이트에 아직 있으면 다음 수집 때 다시 올라옵니다(새 글은 30분 안, 오래된 글은 2시간 안).' };
+}
+async function adminListHidden() {
+  const items = [];
+  for (const name of ['ext_posts', 'ext_ads']) {
+    (await db().collection(name).where('opHidden', '==', true).limit(100).get()).forEach(s => items.push(postView({ id: s.id, data: s.data() || {}, col: name })));
+  }
+  items.sort((a, b) => b.opAt - a.opAt);
+  const blockedPhones = (await blockCol().limit(500).get()).size;
+  return { items: items.slice(0, 100), blockedPhones };
+}
+
+// ── 내 글 찾기(회원) ──
+const MINE_PER_HOUR = 120;   // 사람이 쓰는 속도로는 닿지 않는다 — 기계로 두드리는 것만 막는다
+async function mineThrottle(uid) {
+  const ref = claimCol().doc('u_' + uid);
+  const s = await ref.get(); const d = s.exists ? (s.data() || {}) : {};
+  if (Date.now() - msAt(d.windowAt) > 3600000) { await ref.set({ windowAt: TS.now(), n: 1 }, { merge: true }); return; }
+  if ((Number(d.n) || 0) >= MINE_PER_HOUR) throw new HttpsError('resource-exhausted', '잠시 뒤에 다시 해 주십시오.');
+  await ref.set({ n: FV.increment(1) }, { merge: true });
+}
+// 내 번호가 적힌, 지금 보이는 글인지 서버에서 다시 확인한다(화면이 보낸 id 를 믿지 않는다)
+async function myHit(me, idRaw) {
+  const hit = await findExtDoc(cleanExtId(idRaw));
+  if (!hit || hit.data.visible !== true || hit.data.opHidden) throw new HttpsError('not-found', '그 글을 찾지 못했습니다. 이미 내려갔거나 옮겨진 글일 수 있습니다.');
+  const phones = await phonesOfPost(hit.id);
+  if (!phones.includes(me)) throw new HttpsError('permission-denied', '문자 인증을 한 번호가 적힌 글만 옮기거나 내릴 수 있습니다.');
+  return hit;
+}
+exports.extMine = onCall({ timeoutSeconds: 60, memory: '256MiB' }, async (req) => {
+  const uid = req.auth && req.auth.uid; const t = req.auth && req.auth.token;
+  if (!uid || !t) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
+  const { action, id, postId, board } = req.data || {};
+  const me = localPhone(t.phone_number);
+  try {
+    if (!me) return { items: [], blocked: false, needPhone: !t.phone_number };   // 문자 인증 전이거나 호주 번호가 아니면 견줄 번호가 없다
+    await mineThrottle(uid);
+    if (action === 'list') {
+      const items = [];
+      for (const pid of await idsByPhone(me)) {
+        const h = await findExtDoc(pid);
+        if (!h || h.data.visible !== true || h.data.opHidden) continue;
+        items.push({ id: h.id, source: h.data.source || '', sourceName: h.data.sourceName || '', board: h.data.board || '', title: String(h.data.title || '').slice(0, 120), postedAt: msAt(h.data.postedAt) });
+      }
+      items.sort((a, b) => b.postedAt - a.postedAt);
+      const b = await blockCol().doc(me).get();
+      return { items: items.slice(0, 30), blocked: b.exists, blockedBy: b.exists ? ((b.data() || {}).by || '') : '' };
+    }
+    if (action === 'get') {   // 글쓰기 창에 미리 채울 내용(본인 글만)
+      const hit = await myHit(me, id); const x = hit.data;
+      if (!BOARD_COL[x.board]) throw new HttpsError('failed-precondition', '이 글은 옮길 게시판이 없습니다.');
+      const v = await db().collection('ext_vault').doc(hit.id).get();
+      const body = String((v.exists && (v.data() || {}).body) || x.body || '').slice(0, 5000);
+      const fx = (x.fx && Array.isArray(x.fx.rooms) && Array.isArray(x.fx.emp)) ? x.fx : derive({ board: x.board, kind: x.kind, category: x.category, title: x.title, body });
+      const address = [x.suburbEn || x.suburb || '', String(x.state || '').toUpperCase()].filter(Boolean).join(' ');
+      const data = { title: String(x.title || '').slice(0, 120), body, phone: me, address, _ext: hit.id };
+      if (x.board === 'jobs') Object.assign(data, { postType: 'hiring', empType: (fx.emp || [])[0] || '', payUnit: 'hour', payAmount: fx.payHour || '', visaEligible: !!fx.visa });
+      else Object.assign(data, { mode: 'offer', price: typeof x.price === 'number' ? x.price : '', gender: x.gender || '', types: fx.types || [], roomTypes: fx.rooms || [] });
+      return { board: x.board, data };
+    }
+    if (action === 'done') {   // KoAus 글로 올린 뒤: 가져온 글을 내린다(같은 글이 두 번 보이지 않게)
+      const hit = await myHit(me, id);
+      const colName = BOARD_COL[board] || BOARD_COL[hit.data.board]; const pid = String(postId || '');
+      if (!colName || !/^[A-Za-z0-9_\-]{6,80}$/.test(pid)) throw new HttpsError('invalid-argument', '글 번호가 올바르지 않습니다.');
+      const ps = await db().collection(colName).doc(pid).get();
+      if (!ps.exists || (ps.data() || {}).uid !== uid) throw new HttpsError('failed-precondition', 'KoAus 에 올린 글을 찾지 못했습니다.');
+      await takeDown(hit, 'owner', 'KoAus 글로 옮김');
+      await claimCol().doc(hit.id).set({ kind: 'claim', uid, postId: pid, board: hit.data.board || '', at: TS.now() }, { merge: true });
+      await recount([hit.data.source]);
+      return { ok: true };
+    }
+    if (action === 'hide') {   // 글쓴이가 그 글만 내린다
+      const hit = await myHit(me, id);
+      await takeDown(hit, 'owner', '글쓴이가 내림');
+      await claimCol().doc(hit.id).set({ kind: 'owner-hide', uid, at: TS.now() }, { merge: true });
+      await recount([hit.data.source]);
+      return { ok: true };
+    }
+    if (action === 'block') {   // 내 번호의 글을 전부 내리고 앞으로도 가져오지 않게
+      const r = await blockPhone(me, 'owner', '');
+      await claimCol().doc('p_' + uid).set({ kind: 'owner-block', also: r.also, at: TS.now() }, { merge: true });
+      await recount(r.touched);
+      return { ok: true, also: r.also };
+    }
+    if (action === 'unblock') {
+      const b = await blockCol().doc(me).get();
+      if (b.exists && (b.data() || {}).by !== 'owner') throw new HttpsError('failed-precondition', '운영자가 막아 둔 번호입니다. 문의하기로 알려 주십시오.');
+      if (b.exists) await blockCol().doc(me).delete();
+      await claimCol().doc('p_' + uid).set({ kind: 'owner-unblock', at: TS.now() }, { merge: true });
+      return { ok: true };
+    }
+    throw new HttpsError('invalid-argument', 'action 은 list · get · done · hide · block · unblock 중 하나입니다.');
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    logger.error('[ext] extMine 실패', action || '', e);
+    throw new HttpsError('internal', '잠시 뒤에 다시 해 주십시오.');
+  }
+});
+
+module.exports._internal = { priceOf, genderOf, dayMs, minuteMs, todayStartMs, localPhone, cleanExtId };

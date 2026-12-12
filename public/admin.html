@@ -824,6 +824,17 @@
         </header>
         <div id="extSourceList" class="space-y-2" style="font-size:13px;"><div class="text-sm text-gray-500 text-center py-8">로딩 중…</div></div>
         <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="page-back" id="extStatsBtn">숫자판 새로고침(stats/public)</button></div>
+        <!-- 12-12c: 글 하나만 내리기(extAdmin findPost · hidePost · unhidePost · listHidden) -->
+        <div id="extOneBox" style="margin-top:14px;padding-top:14px;border-top:1px solid #e5e7eb;">
+          <div class="text-sm font-bold text-gray-900">글 하나만 내리기</div>
+          <p class="text-xs text-gray-500 mt-0.5">내려 달라는 연락이 오면 그 글만 내립니다. KoAus 글 주소나 원래 사이트의 글 주소를 붙여 넣으십시오. 내린 글은 다시 수집돼도 올라오지 않고, 저장해 둔 본문과 전화번호는 지웁니다.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <input type="text" id="extOneQ" class="p-2 border border-gray-300 rounded text-sm text-gray-900" style="flex:1 1 280px;min-width:0;" placeholder="글 주소 붙여 넣기 (예: …/accom.html?id=ext_…)" maxlength="400" autocomplete="off">
+            <button type="button" class="page-back" id="extOneFind">찾기</button>
+            <button type="button" class="page-back" id="extOneList">내린 글 보기</button>
+          </div>
+          <div id="extOneOut" style="margin-top:8px;font-size:13px;"></div>
+        </div>
         <div id="extLog" class="text-xs text-gray-500" style="margin-top:10px;white-space:pre-wrap;max-height:220px;overflow:auto;"></div>
       </section>
 
@@ -1618,6 +1629,56 @@
       });
       const sb = document.getElementById('extStatsBtn');
       if (sb && !sb._extBound) { sb._extBound = true; sb.addEventListener('click', async () => { sb.disabled = true; try { const r = await callExtAdmin({ action: 'stats' }); log('숫자판: ' + JSON.stringify(r.data).slice(0, 800)); } catch (err) { log('숫자판 실패: ' + (err.message || err)); } sb.disabled = false; }); }
+      // ── 12-12c: 글 하나만 내리기 ──
+      const oneOut = document.getElementById('extOneOut'), oneQ = document.getElementById('extOneQ');
+      if (oneOut && oneQ && !oneOut._extBound) {
+        oneOut._extBound = true;
+        const dMD = ms => { if (!ms) return ''; const d = new Date(ms + 36000000); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); };
+        const oneRow = p => '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid #f3f4f6;">'
+          + '<div style="flex:1 1 240px;min-width:0;"><div style="font-weight:700;color:#111827;word-break:break-all;">' + escHtmlAdmin(p.title || '(제목 없음)') + '</div>'
+          + '<div class="text-xs text-gray-500">' + escHtmlAdmin([p.sourceName || p.source, p.board, dMD(p.postedAt)].filter(Boolean).join(' · ')) + ' · '
+          + (p.opHidden ? '내림(' + escHtmlAdmin(p.opNote || p.opBy || '') + (p.opAt ? ' ' + dMD(p.opAt) : '') + ')' : (p.visible ? '보이는 중' : '보이지 않음(원문에서 내려갔거나 14일이 지남)')) + '</div></div>'
+          + (p.opHidden ? (p.opBy === 'owner' ? '' : '<button type="button" class="page-back" data-ext-one="unhide" data-id="' + escHtmlAdmin(p.id) + '">되돌리기</button>')
+                        : '<button type="button" class="page-back" data-ext-one="hide" data-id="' + escHtmlAdmin(p.id) + '" style="color:#b91c1c">이 글 내리기</button>')
+          + '</div>';
+        let oneMode = '';
+        const oneFind = async () => {
+          const q = oneQ.value.trim(); if (!q) { oneOut.textContent = '글 주소를 붙여 넣으십시오.'; return; }
+          oneMode = 'find'; oneOut.textContent = '찾는 중…';
+          try {
+            const r = (await callExtAdmin({ action: 'findPost', q })).data || {};
+            if (!r.found) { oneOut.textContent = '그 글을 찾지 못했습니다. KoAus 에서 그 글을 연 화면의 주소나, 원래 사이트의 그 글 주소를 넣어 보십시오.'; return; }
+            oneOut.innerHTML = oneRow(r.post) + (r.post.opHidden ? '' : (r.phones
+              ? '<label class="text-xs text-gray-700" style="display:flex;gap:6px;align-items:flex-start;margin-top:4px;"><input type="checkbox" id="extOneBlock"> <span>이 글에 적힌 번호로 올라오는 글도 앞으로 가져오지 않기' + (r.samePhone ? ' (지금 올라와 있는 같은 번호의 글 ' + Number(r.samePhone) + '개도 같이 내립니다)' : '') + '</span></label>'
+              : '<div class="text-xs text-gray-500" style="margin-top:4px;">이 글에는 저장해 둔 전화번호가 없습니다. 글만 내립니다.</div>'));
+          } catch (err) { oneOut.textContent = '찾기 실패: ' + (err.message || err); }
+        };
+        const oneList = async () => {
+          oneMode = 'list'; oneOut.textContent = '불러오는 중…';
+          try {
+            const r = (await callExtAdmin({ action: 'listHidden' })).data || {};
+            const items = Array.isArray(r.items) ? r.items : [];
+            oneOut.innerHTML = '<div class="text-xs text-gray-500">내린 글 ' + items.length + '개 · 막아 둔 번호 ' + (Number(r.blockedPhones) || 0) + '개</div>' + (items.length ? items.map(oneRow).join('') : '');
+          } catch (err) { oneOut.textContent = '불러오기 실패: ' + (err.message || err); }
+        };
+        document.getElementById('extOneFind').addEventListener('click', oneFind);
+        document.getElementById('extOneList').addEventListener('click', oneList);
+        oneQ.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); oneFind(); } });
+        oneOut.addEventListener('click', async e => {
+          const b = e.target.closest('[data-ext-one]'); if (!b) return;
+          const act = b.dataset.extOne, id = b.dataset.id;
+          const blockEl = document.getElementById('extOneBlock'); const blockPhone = !!(blockEl && blockEl.checked);
+          if (act === 'hide' && !confirm('이 글을 KoAus 에서 내립니다. 다시 수집돼도 올라오지 않고, 저장해 둔 본문과 전화번호를 지웁니다.' + (blockPhone ? '\n이 글에 적힌 번호로 올라오는 글도 앞으로 가져오지 않습니다.' : '') + '\n\n계속할까요?')) return;
+          if (act === 'unhide' && !confirm('이 글을 되돌립니다. 원래 사이트에 아직 있으면 다음 수집 때 다시 올라옵니다. 이 글을 내리면서 막은 번호와 같이 내린 글도 되돌립니다.\n\n계속할까요?')) return;
+          b.disabled = true;
+          try {
+            const r = (await callExtAdmin(act === 'hide' ? { action: 'hidePost', id, blockPhone } : { action: 'unhidePost', id })).data || {};
+            log('글 하나 ' + (act === 'hide' ? '내리기' : '되돌리기') + ' 끝: ' + JSON.stringify(r).slice(0, 600));
+          } catch (err) { log('글 하나 ' + (act === 'hide' ? '내리기' : '되돌리기') + ' 실패: ' + (err.message || err)); }
+          if (oneMode === 'list') await oneList(); else await oneFind();
+          renderExtSources();
+        });
+      }
       renderExtSources();
     }
     function startInquirySubscription() {

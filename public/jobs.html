@@ -85,7 +85,7 @@
   <script type="module" src="koaus-phone-auth.js"></script>
   <script type="module" src="koaus-acct.js?v=1203a"></script>
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
-  <script type="module" src="koaus-ext.js?v=1212b"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
+  <script type="module" src="koaus-ext.js?v=1212c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
   <script src="koaus-enums.js" defer></script>   <!-- 11-04: 값 목록(업종·비자 등) — 일 구해요 프로필 -->
   <script src="koaus-geo.js" defer></script>   <!-- 11-04: 동네 검색 공통(Maps JS, 한글·영문·우편번호) -->
   <script src="koaus-area.js?v=1127b" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
@@ -1493,10 +1493,13 @@
 
     // 마이페이지 [재업로드] 진입 시 폼 prefill (jobs 는 사진 없음 — 안내문 생략)
     function applyDuplicateData() {
+      try { window.__koausExtImport = ''; } catch (_) {}   // 12-12c: 앞서 불러온 '옮길 글' 표시를 지운다(창을 열 때마다)
       const raw = localStorage.getItem('koaus-duplicate-jobs');
       if (!raw) return;
       let d; try { d = JSON.parse(raw); } catch (_) { localStorage.removeItem('koaus-duplicate-jobs'); return; }
       localStorage.removeItem('koaus-duplicate-jobs');
+      // 12-12c: 마이페이지 [KoAus 글로 옮기기]로 들어온 글(d._ext = 가져온 글의 문서 id) — 등록하면 koaus-ext.js importDone 이 가져온 글을 내린다
+      try { if (d && d._ext) { window.__koausExtImport = String(d._ext); if (window.koausToast) window.koausToast.show('다른 사이트에 올리신 글을 불러왔습니다. 주소를 고르고 [등록하기]를 누르면 KoAus 글이 됩니다.', 8000); } } catch (_) {}
       const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
       // postType radio
       const ptId = (d.postType === 'seeking') ? 'wPostTypeSeeking' : 'wPostTypeHiring';
@@ -2590,6 +2593,7 @@
             ref = await addDoc(collection(db, 'jobs_posts'), payload);
           }
           console.log('Firestore addDoc 성공 — docId =', ref.id);
+          try { if (window.koausExt && window.koausExt.importDone) window.koausExt.importDone('jobs', ref.id); } catch (_) {}   // 12-12c: 옮겨 온 글이면 가져온 글을 내린다
           // ── Step 2: 새 글 등록 100% 성공 확인 직후에만 과거 중복 글 삭제 (Rollback-safe) ──
           //   · 조건: 같은 uid + 같은 title + 같은 body (완전 동일)
           //   · 새 글 자기 자신(ref.id)은 제외

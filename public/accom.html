@@ -98,7 +98,7 @@
   <script src="koaus-state-pick.js" defer></script>   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
-  <script type="module" src="koaus-ext.js?v=1212b"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
+  <script type="module" src="koaus-ext.js?v=1212c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
 </head>
 <body>
 
@@ -1385,10 +1385,13 @@
     function applyDuplicateData() {
       const notice = document.getElementById('duplicateNotice');
       if (notice) notice.hidden = true;
+      try { window.__koausExtImport = ''; } catch (_) {}   // 12-12c: 앞서 불러온 '옮길 글' 표시를 지운다(창을 열 때마다)
       const raw = localStorage.getItem('koaus-duplicate-accom');
       if (!raw) return;
       let d; try { d = JSON.parse(raw); } catch (_) { localStorage.removeItem('koaus-duplicate-accom'); return; }
       localStorage.removeItem('koaus-duplicate-accom');
+      // 12-12c: 마이페이지 [KoAus 글로 옮기기]로 들어온 글(d._ext = 가져온 글의 문서 id) — 등록하면 koaus-ext.js importDone 이 가져온 글을 내린다
+      try { if (d && d._ext) { window.__koausExtImport = String(d._ext); if (window.koausToast) window.koausToast.show('다른 사이트에 올리신 글을 불러왔습니다. 주소를 고르고 사진을 넣은 뒤 [등록하기]를 누르면 KoAus 글이 됩니다.', 8000); } } catch (_) {}
       const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
       const check = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
       // 모드(방 올리기/구하기) 결정
@@ -1414,7 +1417,7 @@
       check('wPet',      d.petFriendly);
       check('wKids',     d.kidsInHouse);
       check('wAirCon',   d.airCon);
-      if (notice) notice.hidden = false;
+      if (notice) notice.hidden = !!(d && d._ext);   // 12-12c: 옮겨 온 글에는 '사진을 새로 첨부' 안내 대신 위의 안내를 띄운다
     }
     function openWriteModalForEdit(p) {
       editingId = p.id;
@@ -1798,6 +1801,7 @@
         }
         target.id = docRef.id;
         target._fsDocId = docRef.id;
+        try { if (window.koausExt && window.koausExt.importDone) window.koausExt.importDone('accom', docRef.id); } catch (_) {}   // 12-12c: 옮겨 온 글이면 가져온 글을 내린다
         recordMyPost(target);
         console.log('[KoAus] accom 글 Firestore 저장 — fsDocId:', docRef.id, '| locationPrivate:', !!target.locationPrivate);
       }
