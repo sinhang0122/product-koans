@@ -198,20 +198,25 @@ function hojunaraDetail(html, seg, nowMs) {
 
 // ── 호주바다 목록(/jobs · /housing): 글 링크 하나 = h3 제목 + 칩(NEW · 분류) + 글쓴이 + 급여/가격 + "약 3시간 전" ──
 //   쪽 넘김은 버튼(자바스크립트)이라 첫 쪽만 본다.
+//   12-12b 배포 전 확인에서 알게 된 것: "약 3시간 전" 같은 시각은 브라우저가 그린 뒤에만 생긴다 — 서버가 보내는 페이지의 목록에는 날짜가 없다.
+//   그래서 시각이 없으면 noDate 로 표시하고(오늘 날짜로 통과), 올린 시각은 글 페이지(JobPosting.datePosted · <time>)에서 읽는다.
 function hojubadaList(html, baseUrl, seg, nowMs) {
   const $ = cheerio.load(html); const out = []; const seen = new Set();
   $('a[href]').each((_, el) => {
     const a = $(el); const href = absUrl(a.attr('href'), baseUrl); const id = idFrom(href, seg);
     if (!id || id === 'new' || seen.has(id) || /\/area\//.test(href)) return;
-    const title = noContact(clean(a.find('h3').first().text()));
     const leafs = leafTexts($, a);
+    const head = a.find('h1, h2, h3, h4').first();
+    const titleLeaf = leafs.find(l => !NOT_TITLE.test(l.text) && !relMs(l.text, nowMs));
+    const title = noContact(clean(head.length ? head.text() : (titleLeaf ? titleLeaf.text : '')));
     const timeLeaf = leafs.find(l => relMs(l.text, nowMs));
-    if (!title || !timeLeaf) return;
+    if (!title || leafs.length < 3) return;   // 제목만 있는 링크(옆 칸 · 아래쪽 바로가기)는 글 목록이 아니다
     seen.add(id);
     const chips = leafs.filter(l => l.tag === 'div' && !NOT_TITLE.test(l.text)).map(l => l.text);
-    const spans = leafs.filter(l => l.tag === 'span' && !relMs(l.text, nowMs) && !NOT_TITLE.test(l.text) && !/^회 조회$/.test(l.text));
-    const ms = relMs(timeLeaf.text, nowMs);
-    const it = { extId: id, url: 'https://hojubada.com/' + seg + '/' + id, title: title.slice(0, 120), dateStr: brisDate(ms), approxMs: ms, stateText: 'VIC' };
+    const spans = leafs.filter(l => l.tag === 'span' && !relMs(l.text, nowMs) && !NOT_TITLE.test(l.text) && !/^(\d+\s*)?회 조회$/.test(l.text));
+    const ms = timeLeaf ? relMs(timeLeaf.text, nowMs) : 0;
+    const it = { extId: id, url: 'https://hojubada.com/' + seg + '/' + id, title: title.slice(0, 120), dateStr: brisDate(ms || nowMs), approxMs: ms, stateText: 'VIC' };
+    if (!ms) it.noDate = true;
     if (seg === 'housing') {
       const kind = chips.find(t => /^(쉐어|렌트|하숙|매매)$/.test(t)) || '';
       it.kind = kind; it.priceText = spans[1] ? noContact(spans[1].text).slice(0, 40) : '';
@@ -226,6 +231,20 @@ function hojubadaList(html, baseUrl, seg, nowMs) {
 
 // ── 호주바다 글 페이지: 검색 엔진용 정보(JobPosting · RealEstateListing)에 제목 · 본문 · 동네 · 올린 시각이 있다 ──
 const EMP_KO = { FULL_TIME: '풀타임', PART_TIME: '파트타임', CONTRACTOR: '계약직', TEMPORARY: '캐주얼', OTHER: '' };
+// 글 페이지의 <time>: datetime 속성 → "9분 전" → "2026년 12월 12일"(날짜만 — 오늘이면 지금, 아니면 그날 낮 12시) 차례로 읽는다. 못 읽으면 0
+function timeTagMs($, nowMs) {
+  let out = 0;
+  $('time').each((_, el) => {
+    if (out) return;
+    const e = $(el); const t = clean(e.text());
+    const iso = Date.parse(e.attr('datetime') || '');
+    if (iso) { out = iso; return; }
+    const r = relMs(t, nowMs); if (r) { out = r; return; }
+    const m = /^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/.exec(t);
+    if (m) { const day = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; out = day === brisDate(nowMs) ? nowMs : Date.parse(day + 'T12:00:00+10:00'); }
+  });
+  return out > nowMs ? nowMs : out;
+}
 function hojubadaDetail(html, seg, nowMs) {
   const $ = cheerio.load(html);
   const want = seg === 'jobs' ? 'JobPosting' : 'RealEstateListing';
@@ -235,7 +254,7 @@ function hojubadaDetail(html, seg, nowMs) {
   const addr = (seg === 'jobs' ? ((ld.jobLocation || {}).address) : ld.address) || {};
   const emp = [].concat(ld.employmentType || []).map(k => EMP_KO[k] || '').filter(Boolean).join(' ');
   const det = { title: clean(ld.title || ld.name || '').slice(0, 120), stateText: 'VIC', suburbEn: clean(addr.addressLocality || '').slice(0, 60),
-    bodyFull: (emp ? emp + '\n' : '') + text.slice(0, 5000), bodyPublic: publicBody(text), phones: phonesOf($, null, text), postedAtMs: Date.parse(ld.datePosted || '') || 0,
+    bodyFull: (emp ? emp + '\n' : '') + text.slice(0, 5000), bodyPublic: publicBody(text), phones: phonesOf($, null, text), postedAtMs: Date.parse(ld.datePosted || '') || timeTagMs($, nowMs),
     imageCount: Array.isArray(ld.image) ? ld.image.length : (ld.image ? 1 : 0), bodyLen: text.length };
   if (seg === 'jobs') { det.board = 'jobs'; const org = clean((ld.hiringOrganization || {}).name || ''); if (org) det.org = org.slice(0, 60); }
   return det;

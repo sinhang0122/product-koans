@@ -25,7 +25,7 @@ const S = [
   { en: 'Coopers Plains',     ko: ['쿠퍼스플레인', '쿠퍼스 플레인', 'coopers plains'], lat: -27.565, lng: 153.040 },
   { en: 'Macgregor',          ko: ['맥그리거', '맥그레거', 'macgregor'], lat: -27.565, lng: 153.070 },
   { en: 'Robertson',          ko: ['로버트슨', 'robertson'], lat: -27.565, lng: 153.060 },
-  { en: 'Upper Mount Gravatt', ko: ['어퍼마운트그라밧', '어퍼 마운트', 'upper mount gravatt'], lat: -27.560, lng: 153.090 },
+  { en: 'Upper Mount Gravatt', ko: ['어퍼마운트그라밧', '어퍼 마운트', 'upper mount gravatt', '가든시티', '가든 시티', 'garden city'], lat: -27.560, lng: 153.090 },
   { en: 'Mount Gravatt',      ko: ['마운트그라밧', '마운트 그라밧', '마운틴그라밧', 'mount gravatt', 'mt gravatt'], lat: -27.540, lng: 153.080 },
   { en: 'Moorooka',           ko: ['무루카', '모루카', 'moorooka'], lat: -27.535, lng: 153.025 },
   { en: 'Annerley',           ko: ['애널리', '아널리', 'annerley'], lat: -27.510, lng: 153.030 },

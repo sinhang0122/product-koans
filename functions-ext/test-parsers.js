@@ -141,7 +141,15 @@ assert.strictEqual(bd.board, 'jobs'); assert.strictEqual(bd.suburbEn, 'Cheltenha
 assert.ok(/^파트타임\n/.test(bd.bodyFull), '근무 형태를 본문 앞에 붙인다(필터가 읽는다)');
 assert.strictEqual(bd.postedAtMs, Date.parse('2026-11-04T21:07:39.239Z'));
 bd = P.parseDetailFor('hojubada', fx('hojubada-detail-housing.html'), 'housing', NOW);
-assert.strictEqual(bd.suburbEn, 'Melbourne'); assert.strictEqual(bd.imageCount, 2); assert.strictEqual(bd.postedAtMs, 0, '집 글은 올린 시각 정보가 없다 — 목록의 상대 시각을 쓴다');
+assert.strictEqual(bd.suburbEn, 'Melbourne'); assert.strictEqual(bd.imageCount, 2);
+assert.strictEqual(bd.postedAtMs, Date.parse('2026-11-04T12:00:00+10:00'), '집 글의 올린 날은 글 페이지의 첫 <time>(날짜만 있으면 그날 낮 12시)');
+// 서버가 보내는 목록에는 시각이 없다(12-12b 배포 전 확인에서 0건이 나온 원인) — 시각 없이도 읽는다
+const hbS = P.parseListFor('hojubada', fx('hojubada-list-ssr.html'), 'https://hojubada.com/jobs', 'jobs', NOW);
+assert.deepStrictEqual(hbS.items.map(i => [i.extId.slice(-4), i.noDate === true, i.dateStr, i.payText]), [['0001', true, '2026-11-05', '면접 후 협의'], ['7777', true, '2026-11-05', '시급 $30']]);
+const hbSH = P.parseListFor('hojubada', fx('hojubada-list-ssr.html'), 'https://hojubada.com/housing', 'housing', NOW);
+assert.deepStrictEqual(hbSH.items.map(i => [i.kind, i.board || '', i.skip || '', i.priceText, !!i.noDate]), [['쉐어', '', '', '주 240(빌포함)', true], ['렌트', 'rent', '', '주 620', true], ['매매', '', '매매', '협의', true]]);
+assert.ok(!hbJ.items[0].noDate && hbJ.items[1].dateStr === '2026-11-05', '시각이 있는 모양(브라우저가 그린 뒤)도 전처럼 읽는다');
+assert.strictEqual(findSuburb('가든시티 주변 아파트').en, 'Upper Mount Gravatt', "'가든시티'는 브리즈번 시티가 아니다");
 assert.strictEqual(P.parseDetailFor('hojubada', fx('hojubada-detail-housing.html'), 'jobs', NOW), null, '구인 정보가 없으면 null');
 // 퀸비전
 const qJ = P.parseListFor('qvision', fx('qvision-list.html'), 'https://www.qldvision.com.au/job?page=1', 'job', NOW);

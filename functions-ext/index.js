@@ -152,7 +152,8 @@ async function runBoard(srcId, src, b, opts, cfg) {
     const d = {
       source: srcId, sourceName: src.name, boardKey: b.key, board, region: it.region || b.region, state: STATE_CODE[it.stateText] || src.state,
       extId: it.extId, extNum: Number(it.extId) || 0, url: it.url, title: it.title,
-      postedAt: TS.fromMillis(it.approxMs || ms), visible: !gate, gone: false, expired: false, hiddenBySwitch: false,
+      // noDate: 목록에 날짜가 없는 사이트(호주바다) — 글 페이지에서 읽기 전까지는 처음 본 시각
+      postedAt: TS.fromMillis(it.approxMs || (it.noDate ? Date.now() : ms)), visible: !gate, gone: false, expired: false, hiddenBySwitch: false,
     };
     if (board === 'jobs') { d.category = it.category || ''; if (it.payText) d.payText = it.payText; if (it.suburb) d.suburb = it.suburb; }
     else Object.assign(d, { price: priceOf(it.priceText), kind: it.kind || '', gender: genderOf(it.genderText || ''), moveIn: it.moveIn || '', zone: it.zone || '', suburb: it.suburb || '' });

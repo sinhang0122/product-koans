@@ -26,7 +26,7 @@ const get = async url => {
   for (const it of items.slice(0, 30)) {
     const g = (src.geo === false || it.geo === false) ? null : findSuburb([it.suburb, it.title].filter(Boolean).join(' '));
     if (g) pins++;
-    console.log(`- [${it.extId}] ${it.dateStr} | ${it.title.slice(0, 48)} | ${it.priceText || it.payText || it.category || ''} | ${it.kind || ''} ${it.genderText || ''} | ${it.zone || ''} ${it.suburb || ''} ${it.stateText || ''} | ${it.skip ? '(넣지 않음: ' + it.skip + ')' : (g ? g.en : '(핀 없음)')}`);
+    console.log(`- [${it.extId}] ${it.noDate ? '(날짜 없음)' : it.dateStr} | ${it.title.slice(0, 48)} | ${it.priceText || it.payText || it.category || ''} | ${it.kind || ''} ${it.genderText || ''} | ${it.zone || ''} ${it.suburb || ''} ${it.stateText || ''} | ${it.skip ? '(넣지 않음: ' + it.skip + ')' : (g ? g.en : '(핀 없음)')}`);
   }
   console.log(`핀 찍히는 글: ${pins}/${Math.min(items.length, 30)}`);
   if (!items.length) { console.error('파서가 아무것도 못 읽음 — 사이트 구조가 바뀌었을 수 있음'); process.exit(2); }
