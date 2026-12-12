@@ -89,3 +89,81 @@ assert.strictEqual(w.items[0].phoneText, '');
 assert.strictEqual(_internal.minuteMs('2026-11-04 20:47'), Date.parse('2026-11-04T20:47:00+10:00'));
 console.log('detail OK');
 console.log('parsers OK —', w.items.length, 'webzine,', t.items.length, 'table rows');
+
+// ═══ 12-12b: 호주나라 · 호주바다 · 퀸비전 (fixtures 의 견본은 지어낸 글이다 — 구조만 같다) ═══
+const fs = require('fs');
+const path = require('path');
+const P = require('./parsers');
+const { derive } = require('./derive');
+const NOW = Date.parse('2026-11-05T02:00:00Z');
+const fx = f => fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8');
+// 상대 시각 · 전화번호
+assert.strictEqual(P.relMs('약 3시간 전', NOW), NOW - 3 * 3600000);
+assert.strictEqual(P.relMs('12일 전', NOW), NOW - 12 * 86400000);
+assert.strictEqual(P.relMs('방금 전', NOW), NOW);
+assert.strictEqual(P.relMs('NSW', NOW), 0);
+assert.strictEqual(P.relMs('그 전', NOW), 0);
+assert.strictEqual(P.normPhone('+61 491 570 156'), '0491570156');
+assert.strictEqual(P.normPhone('0491-570-156'), '0491570156');
+assert.strictEqual(P.normPhone('61491570156'), '0491570156');
+assert.strictEqual(P.normPhone('010-1234-5678'), '', '호주 번호가 아니면 버린다');
+assert.strictEqual(P.normPhone('1300 123 456'), '');
+// 호주나라 목록
+const hnJ = P.parseListFor('hojunara', fx('hojunara-list.html'), 'https://hojunara.com/recruit', 'recruit', NOW);
+assert.strictEqual(hnJ.type, 'hojunara');
+assert.deepStrictEqual(hnJ.items.map(i => i.extId), ['AAAAbbbbCCCCdddd0001', 'AAAAbbbbCCCCdddd0002', 'AAAAbbbbCCCCdddd0003'], '같은 글은 한 번 · 옆 칸 링크와 공지는 뺀다');
+assert.strictEqual(hnJ.items[0].title, '[시티] 견본 식당 홀 풀타임 구인', '제목의 전화번호 제거');
+assert.strictEqual(hnJ.items[0].url, 'https://hojunara.com/recruit/AAAAbbbbCCCCdddd0001');
+assert.strictEqual(hnJ.items[0].dateStr, '2026-11-05'); assert.strictEqual(hnJ.items[1].dateStr, '2026-11-03'); assert.strictEqual(hnJ.items[2].dateStr, '2026-10-06');
+assert.strictEqual(hnJ.items[0].stateText, 'NSW');
+const hnR = P.parseListFor('hojunara', fx('hojunara-list.html'), 'https://hojunara.com/realestate', 'realestate', NOW);
+assert.deepStrictEqual(hnR.items.map(i => i.priceText), ['$230', '$650', '']);
+// 호주나라 글 페이지
+let hd = P.parseDetailFor('hojunara', fx('hojunara-detail-recruit.html'), 'recruit', NOW);
+assert.strictEqual(hd.board, 'jobs'); assert.ok(!hd.skip);
+assert.deepStrictEqual(hd.phones, ['0491570156', '0491570157']);
+assert.strictEqual(hd.postedAtMs, Date.parse('2026-11-04T23:35:39.958Z'));
+assert.ok(!/0491|example\.com/.test(hd.bodyPublic) && /0491 570 156/.test(hd.bodyFull), '공개본에는 전화 · 링크가 없고 보관본에는 있다');
+assert.strictEqual(P.parseDetailFor('hojunara', fx('hojunara-detail-seeker.html'), 'recruit', NOW).skip, '구직');
+hd = P.parseDetailFor('hojunara', fx('hojunara-detail-share.html'), 'realestate', NOW);
+assert.strictEqual(hd.board, 'accom'); assert.strictEqual(hd.kind, '쉐어'); assert.strictEqual(hd.priceText, '$230'); assert.strictEqual(hd.stateText, 'NSW');
+assert.strictEqual(P.parseDetailFor('hojunara', fx('hojunara-detail-rent.html'), 'realestate', NOW).board, 'rent');
+assert.strictEqual(P.parseDetailFor('hojunara', fx('hojunara-detail-sale.html'), 'realestate', NOW).skip, '매매');
+assert.strictEqual(P.parseDetailFor('hojunara', fx('hojunara-list.html'), 'recruit', NOW), null, '글 페이지 모양이 아니면 null');
+// 호주바다
+const hbJ = P.parseListFor('hojubada', fx('hojubada-list.html'), 'https://hojubada.com/jobs', 'jobs', NOW);
+assert.deepStrictEqual(hbJ.items.map(i => i.extId), ['JJJJbbbbCCCCdddd0001', '1111aaaa-2222-3333-4444-555566667777'], '/jobs/new · /jobs/area 는 뺀다');
+assert.strictEqual(hbJ.items[1].category, '영업/마케팅'); assert.strictEqual(hbJ.items[1].payText, '시급 $30'); assert.strictEqual(hbJ.items[0].dateStr, '2026-10-31');
+const hbH = P.parseListFor('hojubada', fx('hojubada-list.html'), 'https://hojubada.com/housing', 'housing', NOW);
+assert.deepStrictEqual(hbH.items.map(i => [i.kind, i.board || '', i.skip || '']), [['쉐어', '', ''], ['렌트', 'rent', ''], ['매매', '', '매매']]);
+let bd = P.parseDetailFor('hojubada', fx('hojubada-detail-job.html'), 'jobs', NOW);
+assert.strictEqual(bd.board, 'jobs'); assert.strictEqual(bd.suburbEn, 'Cheltenham'); assert.strictEqual(bd.org, '견본카페'); assert.deepStrictEqual(bd.phones, ['0491570157']);
+assert.ok(/^파트타임\n/.test(bd.bodyFull), '근무 형태를 본문 앞에 붙인다(필터가 읽는다)');
+assert.strictEqual(bd.postedAtMs, Date.parse('2026-11-04T21:07:39.239Z'));
+bd = P.parseDetailFor('hojubada', fx('hojubada-detail-housing.html'), 'housing', NOW);
+assert.strictEqual(bd.suburbEn, 'Melbourne'); assert.strictEqual(bd.imageCount, 2); assert.strictEqual(bd.postedAtMs, 0, '집 글은 올린 시각 정보가 없다 — 목록의 상대 시각을 쓴다');
+assert.strictEqual(P.parseDetailFor('hojubada', fx('hojubada-detail-housing.html'), 'jobs', NOW), null, '구인 정보가 없으면 null');
+// 퀸비전
+const qJ = P.parseListFor('qvision', fx('qvision-list.html'), 'https://www.qldvision.com.au/job?page=1', 'job', NOW);
+assert.deepStrictEqual(qJ.items.map(i => [i.extId, i.skip || '']), [['120342', '구직중'], ['120383', ''], ['120380', ''], ['120370', '']], '공지 · 한줄홍보 · 배너는 뺀다');
+assert.strictEqual(qJ.items[1].title, '서퍼스 견본 아파트 클리너 구인'); assert.strictEqual(qJ.items[1].region, '골드코스트'); assert.strictEqual(qJ.items[1].category, '청소');
+assert.strictEqual(qJ.items[2].payText, '$33.05'); assert.strictEqual(qJ.items[2].geo, false); assert.strictEqual(qJ.items[3].suburb, '써니뱅크');
+const qR = P.parseListFor('qvision', fx('qvision-list.html'), 'https://www.qldvision.com.au/realestate?page=1', 'realestate', NOW);
+assert.deepStrictEqual(qR.items.map(i => [i.extId, i.kind, i.board || '', i.skip || '']), [['7634', '쉐어', '', ''], ['59920', '쉐어', '', ''], ['59915', '렌트', 'rent', ''], ['59910', '단기숙박', '', '방구해요']], '완료(exdone)는 뺀다');
+assert.strictEqual(qR.items[1].priceText, '$285'); assert.strictEqual(qR.items[1].suburb, 'Southport');
+const qd = P.parseDetailFor('qvision', fx('qvision-detail.html'), 'realestate', NOW);
+assert.strictEqual(qd.postedAtStr, '2026-11-04 22:01'); assert.deepStrictEqual(qd.phones, ['0491570156', '0491570157']);
+assert.ok(/주당 : \$285/.test(qd.bodyFull) && !/0491/.test(qd.bodyPublic) && !/kakao/.test(qd.bodyFull));
+// 이름이 없으면 전과 같이(선브리즈번)
+assert.strictEqual(P.parseListFor(undefined, fs.readFileSync(path.join(__dirname, 'fixtures', 'sunbrisbane-home.html'), 'utf8'), 'https://www.sunbrisbane.com/brsb/bbs/board.php?bo_table=home', undefined, NOW).type, 'webzine');
+// 서버의 필터 읽기(derive.js)는 화면(public/koaus-ext.js)과 글자까지 같아야 한다
+const cut = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b));
+const srv = cut(fs.readFileSync(path.join(__dirname, 'derive.js'), 'utf8'), 'const FX_ROOM = [', '// ── koaus-ext.js 와 같은 부분 끝 ──');
+const cliPath = path.join(__dirname, '..', 'public', 'koaus-ext.js');
+if (fs.existsSync(cliPath)) {
+  const cli = cut(fs.readFileSync(cliPath, 'utf8'), '  const FX_ROOM = [', '  api.derive = derive;').split('\n').map(l => (l.startsWith('  ') ? l.slice(2) : l)).join('\n');
+  assert.strictEqual(srv.trim(), cli.trim(), 'functions-ext/derive.js 와 public/koaus-ext.js 의 derive 부분이 다르다 — 같이 고칠 것');
+  console.log('derive 같음');
+}
+assert.deepStrictEqual(derive({ board: 'jobs', title: '카페 풀타임', body: '시급 $28 세컨 가능' }), { rooms: [], types: [], props: [], emp: ['fulltime'], payHour: 28, visa: true });
+console.log('12-12b parsers OK — 호주나라', hnJ.items.length + hnR.items.length, '· 호주바다', hbJ.items.length + hbH.items.length, '· 퀸비전', qJ.items.length + qR.items.length);

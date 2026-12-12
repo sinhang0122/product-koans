@@ -133,7 +133,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
       mode: 'offer', types: [], roomTypes: [], imageUrls: [], status: 'approved', isHidden: false, postType: 'hiring', locationPrivate: true,   // 핀은 동네 중심(비공개 주소와 같은 취급)
       date: dt ? `${p2(dt.getUTCMonth() + 1)}/${p2(dt.getUTCDate())}` : '', time: dt && x.hasDetail ? `${p2(dt.getUTCHours())}:${p2(dt.getUTCMinutes())}` : '',
       postedMs: ms,
-      fx: derive(x),   // 12-11a: 필터 전용(위 derive)
+      fx: (x.fx && Array.isArray(x.fx.rooms) && Array.isArray(x.fx.emp)) ? x.fx : derive(x),   // 12-11a: 필터 전용(위 derive) · 12-12b: 본문을 내보내지 않는 사이트는 서버가 읽어 둔 fx 를 쓴다
       // 상세를 받은 글은 실제 올린 시각, 아니면 그 날 안에서 글 번호 순(KoAus 글보다 아래)
       _ts: x.hasDetail ? ms : ms + ((Number(x.extNum) || 0) % 43200000),
     };
