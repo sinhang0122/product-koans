@@ -21,18 +21,22 @@
 //           바꿀 때 상대 사이트를 다시 읽지 않는다: full 로 바꾸면 ext_vault 의 본문으로 연다(openVault, 실행마다 OPEN_CAP 건), link 로 바꾸면 화면용 본문 · ext_private 를 지운다(closeVault).
 //           ext_sources.openApplied('full' | 'opening' | 'link')가 어디까지 했는지를 적는다.
 //  - 12-14b: 유튜브 채널의 새 영상을 홈 영상 칸(videos)으로 — ytSync(3시간마다) · ytAdmin(관리자). 맨 아래 묶음과 yt.js 참고. 키는 Secret Manager 의 YT_API_KEY.
-//  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 functions-ext/.env 의 GEOCODE_KEY(Geocoding API 전용 키)가 있을 때만 구글에 묻고 geo_cache 에 저장.
+//  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 GEOCODE_KEY(Geocoding API 전용 키 — 12-15c 부터 Secret Manager 의 것을 extScrape · extAdmin 에 연결. 전에는 functions-ext/.env)가 있을 때만 구글에 묻고 geo_cache 에 저장.
 // ═══════════════════════════════════════════════════════════════════
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');   // 12-14b: YT_API_KEY
 const { setGlobalOptions } = require('firebase-functions/v2');
 const logger = require('firebase-functions/logger');
+// 12-15c: 지오코딩 키 — Secret Manager 의 GEOCODE_KEY(터미널에서 npx firebase functions:secrets:set GEOCODE_KEY 로만 넣는다). 수집하는 두 함수에만 연결한다.
+//   연결하면 실행할 때 process.env.GEOCODE_KEY 로 들어온다(geoName). ⚠️ 이 secret 이 없으면 extScrape · extAdmin 배포가 실패한다. functions-ext/.env 에 같은 이름을 두면 겹쳐서 실패한다.
+const GEOCODE_KEY = defineSecret('GEOCODE_KEY');
 const admin = require('firebase-admin');
 const { SOURCES, UA } = require('./sources');
 const { parseListFor, parseDetailFor, publicBody } = require('./parsers');
 const { derive } = require('./derive');
 const { findSuburb } = require('./suburbs-ko');
+const { locate } = require('./suburbs-city');   // 12-15c: 시드니 · 멜번 동네 이름(광고 형식 사이트의 지도 핀)
 const YT = require('./yt');   // 12-14b: 유튜브 채널의 새 영상(셈만 하는 부분)
 
 if (!admin.apps.length) admin.initializeApp();
@@ -87,6 +91,19 @@ async function fetchHtml(url) {
   }
 }
 
+// 12-15c: 광고 형식 사이트(호주나라 · 호주바다 — 목록에는 안 나오고 지도 핀으로만)의 글 하나 → 동네 중심 좌표. 글 페이지를 읽은 뒤에 부른다.
+//   ① 글 페이지에 영문 동네가 적혀 있으면(호주바다) 그 이름 ② QLD 는 suburbs-ko.js 사전 ③ 시드니 · 멜번은 제목 → 본문 앞부분에서 찾은 동네(suburbs-city.js)
+//   좌표는 ②를 빼면 구글 지오코딩의 답(geo_cache). 못 찾으면 null — 그 글은 핀이 없다. 번지 · 도로명은 쓰지 않는다(동네 중심).
+async function adGeo(d, det) {
+  try {
+    const st = String(d.state || '').toLowerCase();
+    if (det && det.suburbEn) { const g = await geoName(det.suburbEn, st); if (g) return g; }
+    if (st === 'qld') { const hit = findSuburb(d.title); return hit ? { lat: hit.lat, lng: hit.lng, suburbEn: hit.en } : null; }
+    const loc = locate(d.title, (det && det.bodyFull) || '', st);
+    return loc ? await geoName(loc.en, st) : null;
+  } catch (e) { logger.warn('[ext] adGeo 실패', e.message || e); return null; }
+}
+
 // ── 동네 → 좌표: 사전 → (키 있을 때만) 구글 지오코딩 + geo_cache ──
 const geoMem = new Map();
 async function geoFor(it, board) {
@@ -96,9 +113,13 @@ async function geoFor(it, board) {
     if (board.region === '브리즈번') return { lat: -27.470, lng: 153.025, suburbEn: 'Brisbane City' };
     if (board.region === '골드코스트') return { lat: -28.000, lng: 153.430, suburbEn: 'Surfers Paradise' };
   }
-  const q = it.suburb; const key = process.env.GEOCODE_KEY || '';
+  return geoName(it.suburb, board.state);
+}
+// 이름(동네) + 주 → 좌표: geo_cache → 구글 지오코딩(키가 있을 때만). 12-15c: geoFor 에서 떼어 냈다 — 광고 형식 사이트의 핀(adGeo)도 쓴다
+async function geoName(q, st) {
+  const key = process.env.GEOCODE_KEY || '';
   if (!q || !key) return null;
-  const state = String(board.state || '').toLowerCase();
+  const state = String(st || '').toLowerCase();
   const ck = (q + '|' + state).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 80);
   if (geoMem.has(ck)) return geoMem.get(ck);
   const ref = db().collection('geo_cache').doc(ck);
@@ -273,6 +294,10 @@ async function runBoard(srcId, src, b, opts, cfg) {
           d.fx = derive({ board: d.board, kind: d.kind, category: d.category, title: d.title, body: det.bodyFull || '' });
           d.visible = d.postedAt.toMillis() >= cutoffMs;   // 14일이 지난 글(오래 걸려 있는 광고 글 등)은 처음부터 보이지 않게
           if (!d.visible) { d.expired = true; return; }
+          if (gate && typeof d.lat !== 'number') {   // 12-15c: 지도 핀(동네 중심). hasGeo 는 화면이 핀 있는 글만 물어보는 데 쓴다(색인: board · visible · hasGeo · postedAt)
+            const g = await adGeo(d, det); if (g) { d.lat = g.lat; d.lng = g.lng; d.suburbEn = g.suburbEn; }
+            d.hasGeo = !!g;
+          }
           await vaultCol().doc(id).set({ source: srcId, boardKey: b.key, board: d.board, title: d.title, url: d.url, body: det.bodyFull || '', phones: det.phones || [], postedAt: d.postedAt, updatedAt: TS.now() });
           if (openMode) {   // 12-14a: 방식이 full 이면 화면용 본문도 함께(퀸비전은 전화번호를 로그인 회원용 문서에도)
             d.body = String(det.bodyPublic || publicBody(det.bodyFull || '')).slice(0, 3000); d.bodyOpen = true;
@@ -552,14 +577,14 @@ async function runAll(opts) {
 }
 
 // 30분마다. 짝수 시 정각 실행은 14일치 전체 훑기(삭제 동기화), 나머지는 앞 2쪽(새 글)
-exports.extScrape = onSchedule({ schedule: 'every 30 minutes', timeZone: 'Australia/Brisbane', timeoutSeconds: 540, memory: '512MiB', retryCount: 0 }, async () => {
+exports.extScrape = onSchedule({ schedule: 'every 30 minutes', timeZone: 'Australia/Brisbane', timeoutSeconds: 540, memory: '512MiB', retryCount: 0, secrets: [GEOCODE_KEY] }, async () => {
   const now = new Date();
   const full = now.getUTCMinutes() < 15 && now.getUTCHours() % 2 === 0;
   await runAll({ full, trigger: 'schedule' });
 });
 
 // 관리자: 지금 수집 / 전부 숨김 / 전부 삭제 / 숫자 새로고침
-exports.extAdmin = onCall({ timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
+exports.extAdmin = onCall({ timeoutSeconds: 540, memory: '512MiB', secrets: [GEOCODE_KEY] }, async (req) => {
   const t = req.auth && req.auth.token;
   // 12-12a(사용자 결정 "관리자만 표시하고"): 계정의 관리자 표시(custom claim)만 본다 — 전에는 이 파일에 적힌 로그인 주소로도 통과했다(12-10a 의 화면과 같은 방식으로 맞춤)
   if (!t || t.admin !== true) throw new HttpsError('permission-denied', '관리자만 쓸 수 있습니다.');
@@ -977,4 +1002,4 @@ exports.ytAdmin = onCall({ timeoutSeconds: 120, memory: '256MiB', secrets: [YT_A
   }
 });
 
-module.exports._internal = { priceOf, genderOf, dayMs, minuteMs, todayStartMs, localPhone, cleanExtId };
+module.exports._internal = { priceOf, genderOf, dayMs, minuteMs, todayStartMs, localPhone, cleanExtId, geoMem };   // 12-15c: geoMem — 시험이 기억해 둔 좌표를 비울 때

@@ -100,7 +100,7 @@
   <script src="koaus-v2.js?v=1215b" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
-  <script type="module" src="koaus-ext.js?v=1212c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
+  <script type="module" src="koaus-ext.js?v=1215c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
 </head>
 <body>
 
@@ -2251,6 +2251,7 @@
 
     let currentDetailPost = null;
     function openDetail(id) {
+      try { const _ad = window.koausExt && window.koausExt.byId && window.koausExt.byId[String(id)]; if (_ad && _ad.adOnly) { window.koausExt.go(String(id)); return; } } catch (_) {}   // 12-15c: 지도 핀 전용 글(목록에 없는 글)은 원문으로
       const posts = loadPosts();
       const p = posts.find(x => String(x.id) === String(id));
       if (!p) return;
@@ -3077,6 +3078,7 @@
 
     function updateMapMarkers(filteredPosts) {
       if (!map) return;
+      try { const _kx = window.koausExt; if (_kx && _kx.loadAds) { _kx.loadAds('accom'); const _ads = (_kx.ads && _kx.ads.accom) || []; if (_ads.length) filteredPosts = filteredPosts.concat(applyFilters(_ads)); } } catch (_) {}   // 12-15c: 호주나라 · 호주바다의 글은 목록에 넣지 않고 지도 핀으로만(koaus-ext.js loadAds — 지도를 처음 열 때 읽는다)
       markers.forEach(m => m.setMap(null));
       markers = [];
       // 지시 3/10 — 글쓰기 임시(검정) 마커도 같이 제거 → 최종 빨간 마커와 중복 노출 방지
@@ -3174,6 +3176,7 @@
     switchMode(activeMode);  // URL ?mode= 반영 + 초기 렌더/타이틀
     // Firestore services 컬렉션이 갱신되면 현재 모드 리스트 즉시 재렌더
     window.addEventListener('koaus-services-updated', () => renderAll());
+    window.addEventListener('koaus:ext-ads', e => { try { if (e.detail && e.detail.board === 'accom') renderAll(); } catch (_) {} });   // 12-15c: 지도 핀 전용 글이 들어오면 지도를 다시 그린다
 
     // 11-28b: 가격의 이중 슬라이더(값 · 눈금 · 숫자 칸 · 가격대 막대그래프)는 koaus-price-range.js 로 옮겼다 — 여기 있던 bindShareDualRange() 는 없앴다.
     //   그 파일에 넘기는 것: 막대그래프에 쓸 가격들 = 지금 목록과 같은 조건(주 · 지도에서 정한 지역 · 다른 필터)에서 '가격 조건만 뺀' 글들의 가격

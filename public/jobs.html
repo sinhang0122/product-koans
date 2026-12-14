@@ -86,7 +86,7 @@
   <script type="module" src="koaus-phone-auth.js"></script>
   <script type="module" src="koaus-acct.js?v=1203a"></script>
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
-  <script type="module" src="koaus-ext.js?v=1212c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
+  <script type="module" src="koaus-ext.js?v=1215c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
   <script src="koaus-enums.js" defer></script>   <!-- 11-04: 값 목록(업종·비자 등) — 일 구해요 프로필 -->
   <script src="koaus-geo.js" defer></script>   <!-- 11-04: 동네 검색 공통(Maps JS, 한글·영문·우편번호) -->
   <script src="koaus-area.js?v=1214a" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
@@ -1136,6 +1136,7 @@
     function copyAddress(addr) { copyText(addr, '주소가 복사되었습니다:\n' + addr); }
 
     function openDetail(id) {
+      try { const _ad = window.koausExt && window.koausExt.byId && window.koausExt.byId[String(id)]; if (_ad && _ad.adOnly) { window.koausExt.go(String(id)); return; } } catch (_) {}   // 12-15c: 지도 핀 전용 글(목록에 없는 글)은 원문으로
       const posts = loadPosts();
       let p = posts.find(x => String(x.id) === String(id));
       if (p && p.ext) { if (window.koausExt) window.koausExt.go(p); return; }   // 11-05: 외부 글은 상세 대신 원문
@@ -1767,6 +1768,7 @@
     switchTab(activeTab);
     // Firestore jobs_posts 갱신 → 현재 탭 리스트 즉시 재렌더
     window.addEventListener('koaus-jobs-updated', () => renderPosts());
+    window.addEventListener('koaus:ext-ads', e => { try { if (e.detail && e.detail.board === 'jobs') updateMapMarkers(); } catch (_) {} });   // 12-15c: 지도 핀 전용 글이 들어오면 지도를 다시 그린다
 
     // ════════════════════════════════════════════════════════════════════
     //  accom.html 풀시스템 이식: Maps + Places Autocomplete + 필터 + 검색기록
@@ -1900,6 +1902,7 @@
       if (pendingMarker) { pendingMarker.setMap(null); pendingMarker = null; }
       // List/Map 동기화 — 검색 키워드도 적용
       let filtered = applyJobsSearchKw(applyFilters(loadPosts()));
+      try { const _kx = window.koausExt; if (_kx && _kx.loadAds) { _kx.loadAds('jobs'); const _ads = (_kx.ads && _kx.ads.jobs) || []; if (_ads.length) filtered = filtered.concat(applyFilters(_ads)); } } catch (_) {}   // 12-15c: 호주나라 · 호주바다의 글은 목록에 넣지 않고 지도 핀으로만
       // 지도 마커 [좌표+UID] 병합 — 같은 작성자 같은 위치 최신 1개만
       try { if (window.koausDedupe && window.koausDedupe.dedupeMapByUidLoc) filtered = window.koausDedupe.dedupeMapByUidLoc(filtered); } catch (_) {}
       // 단일 카드 HTML 빌더 — 단일 마커와 클러스터 그룹 카드 공통 사용

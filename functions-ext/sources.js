@@ -45,7 +45,7 @@ const SOURCES = {
   hojunara: {
     name: '호주나라', home: 'https://hojunara.com/', state: 'nsw', defaultEnabled: false, defaultMode: 'link', parser: 'hojunara', vault: true, show: 'ad', geo: false,
     windowDays: 7,   // 12-12e(사용자 "호주나라는 개수보고 4일이나 7일로가자"): 글이 많다(하루 약 580건) — 7일로 시작하고 관리자 화면에서 4 · 7 · 14 로 바꾼다(ext_sources.windowDays)
-    todo: '목록에 올리지 않음 — 수집만(지도 핀 · 광고 형식 줄은 다음 묶음). 운영자가 메일로 확인(12-12)',
+    todo: '목록에 올리지 않음 — 수집 + 지도 핀(12-15c: 글 페이지를 읽은 뒤 동네 중심 좌표, index.js adGeo). 광고 형식 줄은 다음 묶음. 운영자가 메일로 확인(12-12)',
     boards: [
       { key: 'realestate', seg: 'realestate', board: 'accom', region: '시드니', list: 'archive', cursor: true, url: () => 'https://hojunara.com/archive/realestate' },
       { key: 'recruit',    seg: 'recruit',    board: 'jobs',  region: '시드니', list: 'archive', cursor: true, url: () => 'https://hojunara.com/archive/recruit' },
@@ -53,7 +53,7 @@ const SOURCES = {
   },
   hojubada: {
     name: '호주바다', home: 'https://hojubada.com/', state: 'vic', defaultEnabled: false, defaultMode: 'link', parser: 'hojubada', vault: true, show: 'ad', geo: false,
-    todo: '목록에 올리지 않음 — 수집만(지도 핀 · 광고 형식 줄은 다음 묶음). 운영자가 메일로 확인(12-12)',
+    todo: '목록에 올리지 않음 — 수집 + 지도 핀(12-15c: 글 페이지를 읽은 뒤 동네 중심 좌표, index.js adGeo). 광고 형식 줄은 다음 묶음. 운영자가 메일로 확인(12-12)',
     boards: [
       { key: 'housing', seg: 'housing', board: 'accom', region: '멜번', list: 'archive', cursor: true, url: () => 'https://hojubada.com/archive/housing' },
       { key: 'jobs',    seg: 'jobs',    board: 'jobs',  region: '멜번', list: 'archive', cursor: true, url: () => 'https://hojubada.com/archive/jobs' },

@@ -36,7 +36,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, root) => (root || document).querySelector(sel);
 
-  const api = { board: BOARD, last: {}, raw: {}, byId: Object.create(null), sources: {}, stats: null, ready: null };   // 11-15: byId 는 프로토타입 없는 객체(id 'constructor' 같은 값으로 속이지 못하게)
+  const api = { board: BOARD, last: {}, raw: {}, ads: {}, adsRaw: {}, byId: Object.create(null), sources: {}, stats: null, ready: null };   // 12-15c: ads — 광고 형식 사이트의 글(지도 핀 전용)   // 11-15: byId 는 프로토타입 없는 객체(id 'constructor' 같은 값으로 속이지 못하게)
   const modeOf = src => ((api.sources[src] || {}).mode === 'full' ? 'full' : 'link');
 
 
@@ -174,6 +174,30 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
     api.last[board] = filterOn(api.raw[board] || []);
     try { window.dispatchEvent(new CustomEvent('koaus:ext-posts', { detail: { board, posts: api.last[board] } })); } catch (_) {}
     if (SHOW_SOURCE_BAR) renderBar(board);
+  }
+  // 12-15c: 광고 형식 사이트(호주나라 · 호주바다)의 글 — 목록에는 넣지 않고 지도 핀으로만 쓴다(사용자 결정 12-12: 지도에는 띄워도 된다, 누르면 그쪽 사이트).
+  //   ext_ads 에서 좌표가 있는 글(hasGeo)만 최신 200건. 지도를 처음 열 때 한 번만 읽는다(세 화면의 updateMapMarkers 가 loadAds 를 부른다) — 목록만 보는 사람은 읽지 않는다.
+  //   결과는 api.ads[board] + 'koaus:ext-ads' 이벤트. 글마다 adOnly:true — 누르면 open() 이 KoAus 상세창을 열지 않고 out.html 을 거쳐 원문으로 보낸다(사이트의 방식 설정과 상관없이).
+  //   주소는 그 사이트의 것만 받는다(AD_HOME). 꺼 둔 사이트의 글은 filterOn 이 뺀다.
+  const AD_HOME = { hojunara: 'https://hojunara.com/', hojubada: 'https://hojubada.com/' };
+  const adsAsked = {};
+  async function loadAds(board) {
+    board = board || BOARD;
+    if (!db || !board) return [];
+    if (adsAsked[board]) return adsAsked[board];
+    adsAsked[board] = (async () => {
+      let posts = [];
+      try {
+        try { await api.ready; } catch (_) {}
+        const snap = await getDocs(query(collection(db, 'ext_ads'), where('board', '==', board), where('visible', '==', true), where('hasGeo', '==', true), orderBy('postedAt', 'desc'), limit(LIMIT)));
+        posts = snap.docs.map(d => { const p = mapDoc(d); p.adOnly = true; p.body = ''; p.hasDetail = false; p.hasPhone = false; return p; })
+          .filter(p => { const ok = typeof p.lat === 'number' && typeof p.lng === 'number' && !!AD_HOME[p.source] && String(p.extUrl).indexOf(AD_HOME[p.source]) === 0; if (!ok) delete api.byId[p.id]; return ok; });
+      } catch (e) { console.warn('[koaus-ext] 지도 핀 글 실패', e); }
+      api.adsRaw[board] = posts; api.ads[board] = filterOn(posts);
+      try { window.dispatchEvent(new CustomEvent('koaus:ext-ads', { detail: { board, posts: api.ads[board] } })); } catch (_) {}
+      return api.ads[board];
+    })();
+    return adsAsked[board];
   }
   // (꺼 둠) 출처 칩 — #boardCount 옆
   function renderBar(board) {
@@ -329,6 +353,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
       try { const s = await getDoc(doc(db, 'ext_posts', id.slice(4))); if (s.exists()) p = mapDoc(s); } catch (e) { console.warn('[koaus-ext] 글 조회 실패', e); }
     }
     if (!p) return false;
+    if (p.adOnly) { window.location.href = 'out.html?id=' + encodeURIComponent(p.docId) + '&c=ads'; return true; }   // 12-15c: 지도 핀 전용 글은 언제나 원문으로
     if (modeOf(p.source) === 'full') openModal(p); else window.location.href = 'out.html?id=' + encodeURIComponent(p.docId);
     return true;
   }
@@ -350,7 +375,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
     return true;
   }
 
-  Object.assign(api, { load, loadSources, loadStats, cardHtml, open, go, close, injectCss, modeOf, importDone });
+  Object.assign(api, { load, loadAds, loadSources, loadStats, cardHtml, open, go, close, injectCss, modeOf, importDone });
   window.koausExt = api;
   api.ready = (async () => {
     await loadSources(); await loadStats();
