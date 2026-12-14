@@ -15,7 +15,7 @@
        화면은 거를 때 koausPriceRange.get() → { lo, hi } 를 쓴다(이 파일이 없으면 조건 없음으로 본다).
        초기화는 koausPriceRange.reset(), 조건이 걸려 있는지는 koausPriceRange.active().
      상세 필터 창이 열릴 때 · 창 안의 다른 조건을 바꿀 때 · 화면이 koausPriceRange.touch() 를 부를 때(목록을 다시 그릴 때) 그래프를 다시 센다.
-   ─ 싣는 주소: accom · rent 가 koaus-price-range.js?v=1128b 로 싣는다(js 는 한 시간 캐시 — 이 파일을 고치면 두 화면의 v 도 함께 바꾼다).
+   ─ 싣는 주소: accom · rent 가 koaus-price-range.js?v=1214a 로 싣는다(js 는 한 시간 캐시 — 이 파일을 고치면 두 화면의 v 도 함께 바꾼다).
    ══════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -80,9 +80,14 @@
     if (document.getElementById('koaus-price-range-style')) return;
     var st = document.createElement('style'); st.id = 'koaus-price-range-style';
     st.textContent =
-      /* 막대그래프 — 슬라이더 줄 바로 위에 붙는다(아래쪽이 줄의 윗선). 손잡이 중심이 움직이는 폭(양쪽 13px 안쪽)에 맞춘다 */
-      '.kpr-hist{display:flex;align-items:flex-end;gap:2px;height:48px;margin:8px 0 -29px;padding:0 13px;box-sizing:border-box;pointer-events:none;}' +
-      '.kpr-hist[hidden]{display:none;}' +
+      /* 막대그래프 — 슬라이더 줄 바로 위에 붙는다(아래쪽이 줄의 윗선). 손잡이 중심이 움직이는 폭(양쪽 13px 안쪽)에 맞춘다.
+         12-14a(사용자 "저거 바 선이 그래프 위에 … 겹쳐있으면 어떡해"): 전에는 슬라이더 칸 앞에 두고 음수 여백(-29px)으로 줄에 맞췄다 —
+           사용자 화면에서 막대의 아래쪽이 줄 아래로 내려가 겹쳤다(내 검사 환경의 크롬에서는 맞았다. 어긋난 까닭은 확인하지 못했다).
+           이제 슬라이더 칸(.dual-range, position:relative) 안에 넣고 줄의 윗선(칸 가운데에서 3px 위)에 아래쪽을 붙인다 — 여백 계산에 기대지 않는다.
+           막대가 서는 자리(48px + 8px)는 칸의 위쪽 여백으로 비운다(.kpr-on — 글이 없어 막대를 숨기면 여백도 없다). */
+      '.dual-range>.kpr-hist{position:absolute;left:0;right:0;bottom:calc(50% + 3px);display:flex;align-items:flex-end;gap:2px;height:48px;margin:0;padding:0 13px;box-sizing:border-box;pointer-events:none;}' +
+      '.dual-range>.kpr-hist[hidden]{display:none;}' +
+      '.dual-range.kpr-on{margin-top:66px;}' +
       '.kpr-hist i{display:block;flex:1 1 0;min-width:0;height:0;border-radius:2px 2px 0 0;background:var(--border,#d9d9d9);}' +
       '.kpr-hist i.on{background:var(--text-primary,#111);}' +
       '.kpr-axis{display:flex;justify-content:space-between;margin:-2px 0 0;padding:0 2px;font:700 11px/1.3 "Urbanist","Noto Sans KR",sans-serif;letter-spacing:.01em;color:var(--text-muted,#777);pointer-events:none;}' +
@@ -127,6 +132,7 @@
       if (el.hist.children.length !== BARS) { el.hist.innerHTML = new Array(BARS + 1).join('<i></i>'); }
       for (var i = 0; i < BARS; i++) el.hist.children[i].style.height = counts[i] ? Math.max(4, Math.round(48 * counts[i] / top)) + 'px' : '0';
       el.hist.hidden = total === 0;
+      el.root.classList.toggle('kpr-on', total > 0);   // 12-14a: 막대가 설 자리(칸의 위쪽 여백)
     }
     paint();
   }
@@ -151,7 +157,7 @@
     if (!el.root || !el.min || !el.max) return false;
     injectCss();
     el.hist = document.createElement('div'); el.hist.className = 'kpr-hist'; el.hist.setAttribute('aria-hidden', 'true'); el.hist.hidden = true;
-    el.root.parentNode.insertBefore(el.hist, el.root);
+    el.root.insertBefore(el.hist, el.root.firstChild);   // 12-14a: 슬라이더 칸 안(맨 앞 — 손잡이가 그 위에 그려진다)
     el.axis = document.createElement('div'); el.axis.className = 'kpr-axis'; el.axis.setAttribute('aria-hidden', 'true'); el.axis.innerHTML = '<span></span><span></span><span></span>';
     el.root.parentNode.insertBefore(el.axis, el.root.nextSibling);
     [el.minTxt, el.maxTxt].forEach(function (t) { if (t) { t.min = '0'; t.max = String(MAX); t.step = String(STEP); } });

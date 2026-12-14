@@ -88,9 +88,9 @@
   <script type="module" src="koaus-ext.js?v=1212c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
   <script src="koaus-enums.js" defer></script>   <!-- 11-04: 값 목록(업종·비자 등) — 일 구해요 프로필 -->
   <script src="koaus-geo.js" defer></script>   <!-- 11-04: 동네 검색 공통(Maps JS, 한글·영문·우편번호) -->
-  <script src="koaus-area.js?v=1127b" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
+  <script src="koaus-area.js?v=1214a" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
   <script src="koaus-post-ticket.js" defer></script>   <!-- 11-26c: 글 등록 표 — 11-27a: 게시판마다 하루(시드니 시각) 4건 · 세 게시판 모두(규칙과 짝) -->
-  <script src="koaus-state-pick.js" defer></script>   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
+  <script src="koaus-state-pick.js?v=1214a" defer></script>   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-job-profile.js?v=1119a"></script>   <!-- 11-04 ②: 일 구해요 프로필 + 사장님용 근처 목록 -->
 </head>
@@ -961,7 +961,7 @@
       try {
         all = loadPosts().filter(p =>
           (p.postType || 'hiring') === activeTab &&
-          (areaBounds || !currentState || (function(){ var _es = (window.koausState ? window.koausState.effective(p) : (p.state || '')); return !_es || _es === currentState; })()) &&   // 11-26d: 지도에서 지역을 정해 보는 동안은 주로 나누지 않는다
+          /* 12-14a(사용자 지시 "잡도 그렇고 저 주 선택할 수 있는 거 없애줘" · 11-29 "구인 목록도 주 구분 없이 전체로"): 주로 거르지 않는다 — 전에는 지역을 보는 중이 아니면 currentState 의 글만 남겼다 */
           // 일시 숨김 글 제외 — 메인 리스트에서 즉시 사라짐 (지시 5/7)
           !p.isHidden
         );
@@ -2170,7 +2170,7 @@
       if (asb) asb.classList.remove('show');
       // 11-26c: 칩에 적을 동네(범위 안 글에서) · 이 기기에 적어 두기
       _areaStart = null;
-      try { _areaLabel = window.koausArea ? window.koausArea.labelFrom(applyFilters(loadPosts().filter(p => (p.postType || 'hiring') === activeTab))) : ''; } catch (_) { _areaLabel = ''; }
+      try { _areaLabel = window.koausArea ? window.koausArea.labelFrom(applyFilters(loadPosts().filter(p => (p.postType || 'hiring') === activeTab)), areaBounds) : ''; } catch (_) { _areaLabel = ''; }
       try { if (window.koausArea) window.koausArea.remember('jobs', currentState, areaBounds, { label: _areaLabel, center: jobsMap.getCenter ? jobsMap.getCenter() : null, zoom: jobsMap.getZoom ? jobsMap.getZoom() : null }); } catch (_) {}
       updateAreaResetVisibility();
       updateMapMarkers();

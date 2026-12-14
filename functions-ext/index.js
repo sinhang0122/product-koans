@@ -14,6 +14,12 @@
 //           ext_vault(본문 · 전화번호)와 ext_ads 는 규칙에 match 가 없어 화면에서는 읽을 수 없다. 공개 문서에는 서버가 본문에서 읽은 필터 칸(fx, derive.js)만 적는다.
 //  - 12-12c: 글 하나 내리기(extAdmin findPost · hidePost · unhidePost · listHidden) · 번호 막기(ext_block) · 내 글 찾기(extMine — 문자 인증한 번호가 적힌 글을 본인에게만). 맨 아래 묶음 참고.
 //  - 12-12d: 호주나라 · 호주바다는 '전체 글' 주소(/archive/…)를 읽는다 — 새 글 쪽 2쪽 + 옛 글 쪽 2쪽씩 이어 읽어 14일치를 채우고(ext_sources.backfill), 글 페이지를 아직 못 읽은 글(pending)은 다음 실행에 이어 읽는다.
+//  - 12-14a(사용자 "본문처럼 바꿀 수 있는 드롭다운 추가해줘 타 사이트들도"): vault 사이트(퀸비전 · 호주나라 · 호주바다)도 mode 를 따른다.
+//           'link'(처음 값) = 12-12b 그대로. 'full' = ext_vault 는 그대로 두고, 화면용 본문(전화 · 링크 뺀 것)을 공개 문서에 함께 적는다(bodyOpen: true).
+//           목록에 나오는 사이트(퀸비전)는 전화번호를 ext_private(로그인 회원만 읽음)에도 둔다 — 선브리즈번의 full 과 같은 화면이 된다.
+//           호주나라 · 호주바다(ext_ads)는 화면에서 읽는 곳이 아직 없다(규칙에 match 없음) — 지도 핀 · 광고 형식 칸을 만들 때 쓸 본문만 함께 적어 둔다. 전화번호는 ext_vault 에만.
+//           바꿀 때 상대 사이트를 다시 읽지 않는다: full 로 바꾸면 ext_vault 의 본문으로 연다(openVault, 실행마다 OPEN_CAP 건), link 로 바꾸면 화면용 본문 · ext_private 를 지운다(closeVault).
+//           ext_sources.openApplied('full' | 'opening' | 'link')가 어디까지 했는지를 적는다.
 //  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 functions-ext/.env 의 GEOCODE_KEY(Geocoding API 전용 키)가 있을 때만 구글에 묻고 geo_cache 에 저장.
 // ═══════════════════════════════════════════════════════════════════
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -22,7 +28,7 @@ const { setGlobalOptions } = require('firebase-functions/v2');
 const logger = require('firebase-functions/logger');
 const admin = require('firebase-admin');
 const { SOURCES, UA } = require('./sources');
-const { parseListFor, parseDetailFor } = require('./parsers');
+const { parseListFor, parseDetailFor, publicBody } = require('./parsers');
 const { derive } = require('./derive');
 const { findSuburb } = require('./suburbs-ko');
 
@@ -121,6 +127,7 @@ const MAX_TRIES = 6;             // 글 페이지를 여섯 번 읽어도 못 �
 const WINDOW_CHOICES = [4, 7, 14];   // 12-12e: 사이트별 보관 기간으로 고를 수 있는 값
 const NEW_PAGES = 2;             // 12-12d: '전체 글' 주소 — 실행마다 새 글 쪽 2쪽(100건)
 const BACKFILL_PAGES = 2;        // 12-12d: 그리고 옛 글 쪽으로 2쪽씩 이어 읽는다(14일 전까지)
+const OPEN_CAP = 500;            // 12-14a: full 로 바꿨을 때 한 실행에 본문을 여는 글 수(남은 글은 다음 실행에)
 // 12-12c: 전화번호를 견줄 때 쓰는 한 가지 모양(0 으로 시작하는 10자리). +61 · 61 · 0 없이 적힌 것도 같은 번호로 본다
 const localPhone = s => {
   let d = String(s == null ? '' : s).replace(/[^\d+]/g, '');
@@ -230,6 +237,7 @@ async function runBoard(srcId, src, b, opts, cfg) {
   }
   // full 모드: 본문 없는 글은 상세 페이지(게시판당 DETAIL_CAP 개, 시간 예산 안에서). vault 사이트는 모드와 상관없이 읽는다
   const fullMode = cfg && cfg.mode === 'full' && !src.vault;
+  const openMode = !!src.vault && !!cfg && cfg.mode === 'full';   // 12-14a: vault 사이트의 full — 화면용 본문을 공개 문서에 함께 둔다
   const privCol = db().collection('ext_private');
   let details = 0, detailErr = 0;
   if (fullMode || src.vault) {
@@ -263,6 +271,14 @@ async function runBoard(srcId, src, b, opts, cfg) {
           d.visible = d.postedAt.toMillis() >= cutoffMs;   // 14일이 지난 글(오래 걸려 있는 광고 글 등)은 처음부터 보이지 않게
           if (!d.visible) { d.expired = true; return; }
           await vaultCol().doc(id).set({ source: srcId, boardKey: b.key, board: d.board, title: d.title, url: d.url, body: det.bodyFull || '', phones: det.phones || [], postedAt: d.postedAt, updatedAt: TS.now() });
+          if (openMode) {   // 12-14a: 방식이 full 이면 화면용 본문도 함께(퀸비전은 전화번호를 로그인 회원용 문서에도)
+            d.body = String(det.bodyPublic || publicBody(det.bodyFull || '')).slice(0, 3000); d.bodyOpen = true;
+            if (!gate) {
+              const phones = Array.from(new Set((det.phones || []).filter(Boolean)));
+              d.hasPhone = phones.length > 0;
+              if (phones.length) await privCol.doc(id).set({ phone: phones[0], phones: phones.slice(0, 3), source: srcId, boardKey: b.key, updatedAt: TS.now() }, { merge: true });
+            }
+          }
           return;
         }
         d.body = det.bodyPublic; d.bodyAt = TS.now(); d.hasDetail = true; d.imageCount = det.imageCount || 0;
@@ -293,7 +309,7 @@ async function runBoard(srcId, src, b, opts, cfg) {
   }
   const same = (a, b2) => a && a.visible === true && a.title === b2.title && (a.price || null) === (b2.price || null) && (a.kind || '') === (b2.kind || '') && (a.suburb || '') === (b2.suburb || '') && (a.category || '') === (b2.category || '') && (a.moveIn || '') === (b2.moveIn || '') && a.board === b2.board && !b2.bodyAt;
   const msOf = x => (x && x.postedAt && x.postedAt.toMillis ? x.postedAt.toMillis() : 0);
-  let batch = db().batch(), n = 0, written = 0, expired = 0, gone = 0;
+  let batch = db().batch(), n = 0, written = 0, expired = 0, gone = 0, reopen = false;
   const flush = async () => { if (n) { await batch.commit(); batch = db().batch(); n = 0; } };
   const put = async (ref, data, merge) => { batch.set(ref, data, { merge: !!merge }); n++; if (n >= 400) await flush(); };
   const del = async ref => { batch.delete(ref); n++; if (n >= 400) await flush(); };
@@ -301,7 +317,7 @@ async function runBoard(srcId, src, b, opts, cfg) {
     const { d } = entry;
     const ex = existing.get(id);
     if (entry.keep) {   // vault: 이미 읽은 글은 그대로 둔다. 스위치로 숨겼던 글이 다시 보이면 되살린다
-      if (ex && ex.bodyAt && ex.visible !== true && !ex.skipped && ex.hiddenBySwitch && msOf(ex) >= cutoffMs) { await put(col.doc(id), { visible: true, hiddenBySwitch: false, missCount: 0, lastSeenAt: TS.now() }, true); written++; }
+      if (ex && ex.bodyAt && ex.visible !== true && !ex.skipped && ex.hiddenBySwitch && msOf(ex) >= cutoffMs) { await put(col.doc(id), { visible: true, hiddenBySwitch: false, missCount: 0, lastSeenAt: TS.now() }, true); written++; if (openMode && !ex.bodyOpen) reopen = true; }
       continue;
     }
     if (same(ex, d)) continue;
@@ -313,16 +329,17 @@ async function runBoard(srcId, src, b, opts, cfg) {
       if (docs.has(id)) { if (ex.missCount) { await put(col.doc(id), { missCount: 0 }, true); } continue; }
       if (ex.visible !== true) continue;
       const ms = msOf(ex);
-      if (ms && ms < cutoffMs) { await put(col.doc(id), { visible: false, expired: true, hiddenAt: TS.now() }, true); if (src.vault) await del(vaultCol().doc(id)); expired++; continue; }   // vault: 14일이 지나면 본문 · 전화번호를 지운다
+      if (ms && ms < cutoffMs) { await put(col.doc(id), { visible: false, expired: true, hiddenAt: TS.now() }, true); if (src.vault) { await del(vaultCol().doc(id)); if (ex.bodyOpen) await del(privCol.doc(id)); } expired++; continue; }   // vault: 14일이 지나면 본문 · 전화번호를 지운다
       if (b.pages || b.cursor) continue;   // 첫 쪽만 보는 게시판 · '전체 글'을 이어 읽는 게시판(12-12d)은 '원문에서 내려감' 판정을 하지 않는다(첫 쪽에서 밀려난 것과 구별할 수 없다)
       const miss = (Number(ex.missCount) || 0) + 1;
-      if (miss >= MISS_LIMIT) { await put(col.doc(id), { visible: false, gone: true, missCount: miss, hiddenAt: TS.now() }, true); if (src.vault) await del(vaultCol().doc(id)); gone++; }
+      if (miss >= MISS_LIMIT) { await put(col.doc(id), { visible: false, gone: true, missCount: miss, hiddenAt: TS.now() }, true); if (src.vault) { await del(vaultCol().doc(id)); if (ex.bodyOpen) await del(privCol.doc(id)); } gone++; }
       else await put(col.doc(id), { missCount: miss }, true);
     }
   }
   await flush();
   const out = { key: b.key, type, pages, found: seen.size, kept: docs.size, written, expired, gone, details, detailErr };
   if (bf) out.backfill = bf;
+  if (reopen) out.reopen = true;   // 12-14a
   return out;
 }
 
@@ -371,6 +388,47 @@ async function hideSource(srcId) {
   return { hidden };
 }
 
+// ── 12-14a: vault 사이트의 방식 바꾸기 — 상대 사이트를 다시 읽지 않는다 ──
+// full 로: 보이는 글 가운데 본문이 아직 안 열린 글을, 이미 읽어 둔 본문(ext_vault)으로 연다. 한 실행에 OPEN_CAP 건 — 남은 수(left)를 돌려준다
+async function openVault(srcId, src) {
+  const col = colOf(src), gate = src.show === 'ad', priv = db().collection('ext_private');
+  const ids = [];
+  (await col.where('source', '==', srcId).where('visible', '==', true).get()).forEach(s => { const x = s.data() || {}; if (x.bodyAt && !x.bodyOpen && !x.opHidden) ids.push(s.id); });
+  const take = ids.slice(0, OPEN_CAP);
+  let opened = 0;
+  for (let i = 0; i < take.length; i += 100) {
+    const part = take.slice(i, i + 100);
+    const got = await db().getAll(...part.map(id => vaultCol().doc(id)));
+    const batch = db().batch();
+    got.forEach(s => {
+      const v = s.exists ? (s.data() || {}) : {};
+      const upd = { body: publicBody(v.body || ''), bodyOpen: true };   // 보관 문서가 없는 글도 표시는 한다(다음 실행에 다시 잡히지 않게) — 본문은 빈 채로, 글 창은 원문 링크를 보여 준다
+      if (!gate) {
+        const phones = Array.from(new Set((Array.isArray(v.phones) ? v.phones : []).filter(Boolean)));
+        upd.hasPhone = phones.length > 0;
+        if (phones.length) batch.set(priv.doc(s.id), { phone: phones[0], phones: phones.slice(0, 3), source: srcId, boardKey: v.boardKey || '', updatedAt: TS.now() }, { merge: true });
+      }
+      batch.set(col.doc(s.id), upd, { merge: true }); opened++;
+    });
+    await batch.commit();
+  }
+  return { opened, left: ids.length - take.length };
+}
+// link 로: 화면용 본문과 로그인 회원용 전화 문서를 지운다. ext_vault(필터 · 내 글 찾기에 쓰는 보관 문서)와 bodyAt 은 그대로 — 글 페이지를 다시 읽지 않는다
+async function closeVault(srcId, src) {
+  const col = colOf(src), priv = db().collection('ext_private');
+  let closed = 0;
+  for (;;) {
+    const snap = await col.where('source', '==', srcId).where('bodyOpen', '==', true).limit(200).get();
+    if (snap.empty) break;
+    const batch = db().batch();
+    snap.forEach(s => { batch.set(s.ref, { body: FV.delete(), bodyOpen: false, hasPhone: false }, { merge: true }); batch.delete(priv.doc(s.id)); });
+    await batch.commit(); closed += snap.size;
+    if (snap.size < 200) break;
+  }
+  return { closed };
+}
+
 // link 모드로 내렸을 때: 저장된 본문·전화를 지운다("뭐라 하면 그때부터 원문만")
 async function stripDetails(srcId) {
   const col = db().collection('ext_posts');
@@ -415,7 +473,12 @@ async function runSource(id, opts) {
     return { id, skipped: 'off' };
   }
   if (!src.boards.length) return { id, skipped: 'no-parser' };
-  if (src.vault) { /* 12-12b: 본문 · 전화번호를 공개 문서에 두지 않는 사이트 — 모드와 상관없이 ext_vault 에만 둔다(지울 공개 본문이 없다) */ }
+  if (src.vault) {
+    // 12-12b: 본문 · 전화번호는 ext_vault 에 둔다. 12-14a: 방식이 full 이면 화면용 본문을 함께 열고, link 로 돌아오면 지운다(openVault · closeVault)
+    const want = cfg.mode === 'full' ? 'full' : 'link';
+    if (want === 'link') { if (cfg.openApplied && cfg.openApplied !== 'link') { const r = await closeVault(id, src); await ref.set({ openApplied: 'link', updatedAt: TS.now() }, { merge: true }); cfg.openApplied = 'link'; logger.info('[ext] closeVault', id, JSON.stringify(r)); } }
+    else if (cfg.openApplied !== 'full') { const r = await openVault(id, src); cfg.openApplied = r.left > 0 ? 'opening' : 'full'; await ref.set({ openApplied: cfg.openApplied, updatedAt: TS.now() }, { merge: true }); logger.info('[ext] openVault', id, JSON.stringify(r)); }
+  }
   else if (cfg.mode !== 'full') { if (!cfg.detailsStripped) await stripDetails(id); }
   else if (cfg.detailsStripped) await ref.set({ detailsStripped: false }, { merge: true });
   const runningMs = cfg.runningAt && cfg.runningAt.toMillis ? cfg.runningAt.toMillis() : 0;
@@ -442,6 +505,7 @@ async function runBoards(id, src, cfg, opts, ref) {
   const bfAll = { ...((cfg && cfg.backfill) || {}) }; let hasBf = false;
   boards.forEach(r => { if (r && r.backfill) { bfAll[r.key] = r.backfill; hasBf = true; } });
   if (hasBf) await ref.set({ backfill: bfAll }, { merge: true });   // 12-12d: 옛 글을 어디까지 읽었는지
+  if (boards.some(r => r && r.reopen)) await ref.set({ openApplied: 'opening' }, { merge: true });   // 12-14a: 스위치로 숨겼다 되살아난 글 — 다음 실행에 본문을 연다
   await ref.set({ runningAt: null, lastRunAt: TS.now(), lastMode: opts.full ? 'full' : 'quick', lastError: errors.join(' · ').slice(0, 500) || '', lastBoards: boards, counts, hasVisible: true, runs: FV.increment(1), updatedAt: TS.now() }, { merge: true });
   return { id, mode: cfg.mode, boards, errors, counts };
 }
@@ -584,7 +648,7 @@ async function idsByPhone(local) {
 }
 // 글 하나 내리기: 화면에서 빼고, 본문 · 전화번호를 지우고, 다시 수집돼도 올라오지 않게 표시한다
 async function takeDown(hit, by, note, from) {
-  const upd = { visible: false, opHidden: true, opBy: by, opNote: String(note || '').slice(0, 80), opAt: TS.now(), hiddenAt: TS.now(), body: FV.delete(), hasPhone: false };
+  const upd = { visible: false, opHidden: true, opBy: by, opNote: String(note || '').slice(0, 80), opAt: TS.now(), hiddenAt: TS.now(), body: FV.delete(), hasPhone: false, bodyOpen: false };
   if (from) upd.opFrom = from;
   await hit.ref.set(upd, { merge: true });
   await db().collection('ext_vault').doc(hit.id).delete();

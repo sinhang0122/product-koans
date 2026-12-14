@@ -1596,9 +1596,19 @@
         return '<div class="flex items-center gap-3 flex-wrap p-3 border border-gray-200 rounded-lg">'
           + '<label class="ext-sw" title="켜면 30분 안에 수집 시작, 끄면 화면에서 즉시 빠지고 다음 수집 때 저장된 글도 숨김"><input type="checkbox" data-ext-toggle="' + id + '"' + (d.enabled ? ' checked' : '') + '><span class="ext-sw-track"><span class="ext-sw-knob"></span></span><span class="ext-sw-state">' + (d.enabled ? '켜짐' : '꺼짐') + '</span></label>'
           + '<span class="font-bold text-gray-900">' + escHtmlAdmin(name) + '</span>'
-          + ((d.vault || ['qvision', 'hojunara', 'hojubada'].indexOf(id) >= 0)   // 12-12d: 본문 · 전화번호를 화면에 가져오지 않는 사이트 — 모드를 고를 수 없다(서버도 이 값을 보지 않는다)
-            ? '<span class="text-xs text-gray-600" style="padding:3px 8px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb;" title="이 사이트는 본문 · 전화번호 · 사진을 화면에 가져오지 않습니다. 바꿀 수 없습니다.">' + ((d.show === 'ad' || id === 'hojunara' || id === 'hojubada') ? '목록에 올리지 않음 · 원문 링크만(고정)' : '제목 · 가격 · 동네 · 원문 링크만(고정)') + '</span>'
-            : '<select data-ext-mode="' + id + '" class="p-1 border border-gray-300 rounded text-xs text-gray-900" style="width:auto;" title="link: 제목·가격·동네만, 누르면 원문 / full: 본문·올린 시각·전화(로그인 회원만)까지"><option value="link"' + (d.mode !== 'full' ? ' selected' : '') + '>원문만(link)</option><option value="full"' + (d.mode === 'full' ? ' selected' : '') + '>본문·전화까지(full)</option></select>')
+          // 12-14a(사용자 "본문처럼 바꿀 수 있는 드롭다운 추가해줘 타 사이트들도"): 퀸비전 · 호주나라 · 호주바다도 방식을 고른다(12-12d 의 고정 표시를 되돌림).
+          //   · 퀸비전: '본문 · 전화까지'로 두면 선브리즈번처럼 글 창에 본문이 뜨고 전화번호는 로그인 회원에게 보인다.
+          //   · 호주나라 · 호주바다: 목록에는 올리지 않는다(그대로). '본문까지'로 두면 지도 핀 · 광고 형식 칸(준비 중)에 쓸 본문을 함께 저장한다 — 지금은 화면에 달라지는 것이 없다.
+          //   · 서버(functions-ext)는 이미 읽어 둔 본문으로 바꾼다 — 상대 사이트를 다시 읽지 않는다. 처음 값은 전과 같다(link).
+          + (function () {
+              var isAd = (d.show === 'ad' || id === 'hojunara' || id === 'hojubada'), isVault = (d.vault || id === 'qvision' || isAd);
+              var tip = isAd ? '이 사이트 글은 목록에 올리지 않습니다. 본문까지: 지도 핀 · 광고 형식 칸(준비 중)에 쓸 본문을 함께 저장합니다 — 지금은 화면에 달라지는 것이 없습니다.'
+                : isVault ? '제목 · 가격 · 동네 · 링크만: 누르면 원래 사이트로 / 본문 · 전화까지: 선브리즈번처럼 글 창에 본문, 전화번호는 로그인 회원만'
+                : 'link: 제목·가격·동네만, 누르면 원문 / full: 본문·올린 시각·전화(로그인 회원만)까지';
+              var l1 = isAd ? '목록에 올리지 않음 · 원문 링크만' : isVault ? '제목 · 가격 · 동네 · 링크만' : '원문만(link)';
+              var l2 = isAd ? '목록에 올리지 않음 · 본문까지' : isVault ? '본문 · 전화까지' : '본문·전화까지(full)';
+              return '<select data-ext-mode="' + id + '"' + (isVault ? ' data-ext-vault="1"' : '') + ' class="p-1 border border-gray-300 rounded text-xs text-gray-900" style="width:auto;" title="' + tip + '"><option value="link"' + (d.mode !== 'full' ? ' selected' : '') + '>' + l1 + '</option><option value="full"' + (d.mode === 'full' ? ' selected' : '') + '>' + l2 + '</option></select>';
+            })()
           + ((d.show === 'ad' || id === 'hojunara' || id === 'hojubada')   // 12-12e: '전체 글'을 읽는 사이트 — 며칠 치를 둘지(4 · 7 · 14일). 바꾸면 다음 수집부터 적용되고 옛 글 채우기를 처음부터 다시 한다
             ? ' <select data-ext-window="' + id + '" class="p-1 border border-gray-300 rounded text-xs text-gray-900" style="width:auto;" title="이 사이트 글을 며칠 치 둘지. 지난 글은 다음 수집 때 내려갑니다.">' + [4, 7, 14].map(n => '<option value="' + n + '"' + (Number(d.windowDays || (id === 'hojunara' ? 7 : 14)) === n ? ' selected' : '') + '>최근 ' + n + '일</option>').join('') + '</select>'
             : '')
@@ -1617,7 +1627,7 @@
         const wd = e.target.closest('[data-ext-window]');   // 12-12e: 사이트별 보관 기간
         if (wd) { const id = wd.dataset.extWindow; wd.disabled = true; try { const r = await callExtAdmin({ action: 'setWindow', source: id, days: Number(wd.value) }); log(id + ' 보관 기간 → 최근 ' + wd.value + '일: ' + JSON.stringify(r.data).slice(0, 300)); } catch (err) { log(id + ' 보관 기간 저장 실패: ' + (err.message || err)); } wd.disabled = false; return; }
         const md = e.target.closest('[data-ext-mode]');
-        if (md) { const id = md.dataset.extMode; md.disabled = true; try { await setDoc(doc(db, 'ext_sources', id), { mode: md.value, updatedAt: serverTimestamp() }, { merge: true }); log(id + ' 모드 → ' + md.value + (md.value === 'link' ? ' — 다음 수집 때 저장된 본문·전화를 지웁니다(화면은 즉시 원문 이동으로)' : ' — 다음 수집부터 본문·전화를 가져옵니다')); } catch (err) { log(id + ' 모드 저장 실패: ' + (err.message || err)); } md.disabled = false; return; }
+        if (md) { const id = md.dataset.extMode; md.disabled = true; try { await setDoc(doc(db, 'ext_sources', id), { mode: md.value, updatedAt: serverTimestamp() }, { merge: true }); log(id + ' 모드 → ' + md.value + (md.dataset.extVault ? (md.value === 'link' ? ' — 다음 수집(30분 안) 때 화면용 본문 · 전화를 지웁니다(화면은 즉시 원문 이동으로)' : ' — 다음 수집(30분 안)부터 이미 읽어 둔 글의 본문을 엽니다(상대 사이트를 다시 읽지 않습니다). 바로 하려면 [지금 수집]') : (md.value === 'link' ? ' — 다음 수집 때 저장된 본문·전화를 지웁니다(화면은 즉시 원문 이동으로)' : ' — 다음 수집부터 본문·전화를 가져옵니다'))); } catch (err) { log(id + ' 모드 저장 실패: ' + (err.message || err)); } md.disabled = false; return; }
         const cb = e.target.closest('[data-ext-toggle]'); if (!cb) return;
         const id = cb.dataset.extToggle; cb.disabled = true;
         try { await setDoc(doc(db, 'ext_sources', id), { enabled: !!cb.checked, updatedAt: serverTimestamp() }, { merge: true }); const stEl = cb.closest('.ext-sw') && cb.closest('.ext-sw').querySelector('.ext-sw-state'); if (stEl) stEl.textContent = cb.checked ? '켜짐' : '꺼짐'; log(id + (cb.checked ? ' 켬 — 다음 수집(30분 안)부터 가져옵니다. 바로 가져오려면 [지금 수집]' : ' 끔 — 화면에서 즉시 빠지고, 다음 수집 때 저장된 글도 숨깁니다')); }

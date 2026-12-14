@@ -92,10 +92,10 @@
   <script type="module" src="koaus-acct.js?v=1203a"></script>
   <script type="module" src="koaus-seeker-profile.js?v=1203b"></script>   <!-- 2026-10 ①-2: "집 구해요" 선택 직후 짧은 조건 등록(3단계·건너뛰기) -->
   <script src="koaus-geo.js" defer></script>   <!-- 11-04: 동네 검색 공통(Maps JS, 한글·영문·우편번호) -->
-  <script src="koaus-area.js?v=1127b" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
-  <script src="koaus-price-range.js?v=1128b" defer></script>   <!-- 11-28b: 상세 필터의 가격 범위 — 이중 슬라이더 + 가격대 막대그래프(쉐어 · 렌트). 화면과 짝이라 주소에 v -->
+  <script src="koaus-area.js?v=1214a" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
+  <script src="koaus-price-range.js?v=1214a" defer></script>   <!-- 11-28b: 상세 필터의 가격 범위 — 이중 슬라이더 + 가격대 막대그래프(쉐어 · 렌트). 화면과 짝이라 주소에 v -->
   <script src="koaus-post-ticket.js" defer></script>   <!-- 11-26c: 글 등록 표 — 11-27a: 게시판마다 하루(시드니 시각) 4건 · 세 게시판 모두(규칙과 짝) -->
-  <script src="koaus-state-pick.js" defer></script>   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
+  <script src="koaus-state-pick.js?v=1214a" defer></script>   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
   <script type="module" src="koaus-ext.js?v=1212c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
@@ -1981,7 +1981,8 @@
       const dur  = fbDuration.value;   // '' = 전체
       return posts.filter(p => {
         const _es = (window.koausState ? window.koausState.effective(p) : (p.state || ''));
-        if (currentState && _es && _es !== currentState && !_areaOn()) return false;   // 11-26d: 지도에서 지역을 정해 보는 동안은 주로 나누지 않는다 — 그 범위의 글이면 어느 주든 나온다
+        // 12-14a(사용자 지시 "저 주 선택할 수 있는 거 없애줘 모바일 웹 다" · 11-19 "통합으로"): 주로 거르지 않는다 — 목록 · 지도 모두 전체 주의 글.
+        //   전에는: if (currentState && _es && _es !== currentState && !_areaOn()) return false;  (currentState 는 이제 지도가 처음 열리는 자리에만 쓴다)
         if ((p.mode || 'offer') !== activeMode) return false;
         if (areaBounds) {
           if (!(p.lat && p.lng) || !areaBounds.contains({ lat: p.lat, lng: p.lng })) return false;
@@ -2947,7 +2948,7 @@
     // 사용자가 범위를 정했다(버튼 · 지역 검색) — 표시를 켜고 이 기기에 적어 둔다
     function _areaSet(label) {
       _areaStart = null;
-      _areaLabel = label || (window.koausArea ? window.koausArea.labelFrom(applyFilters(loadPosts())) : '');
+      _areaLabel = label || (window.koausArea ? window.koausArea.labelFrom(applyFilters(loadPosts()), areaBounds) : '');   // 12-14a: 넓은 범위에는 동네 이름을 붙이지 않는다
       _areaUi();
       try { if (window.koausArea && areaBounds) window.koausArea.remember('accom', currentState, areaBounds, { label: _areaLabel, center: map && map.getCenter ? map.getCenter() : null, zoom: map && map.getZoom ? map.getZoom() : null }); } catch (_) {}
     }

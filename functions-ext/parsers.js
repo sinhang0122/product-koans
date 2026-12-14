@@ -360,4 +360,4 @@ function parseDetailFor(parser, html, seg, nowMs) {
 }
 
 module.exports = { gnuboardWebzine, gnuboardTable, parseList, parseDetail, clean, noContact, parseDate, digitsOnly,
-  parseListFor, parseDetailFor, hojunaraList, hojunaraDetail, hojubadaList, hojubadaDetail, qvisionList, qvisionDetail, relMs, normPhone, ldObjects, archiveList };
+  parseListFor, parseDetailFor, hojunaraList, hojunaraDetail, hojubadaList, hojubadaDetail, qvisionList, qvisionDetail, relMs, normPhone, ldObjects, archiveList, publicBody };

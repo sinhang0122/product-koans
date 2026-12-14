@@ -11,6 +11,7 @@
           (html.koaus-area-on #filterModalBtn::after — 모바일 지도 머리줄의 상세 필터(.kmh-filter)에도). 그래서 [상세 필터]는 역할과 상관없이 누구에게나 보인다(koaus-role.js).
           게시판 제목은 언제나 "쉐어"처럼 게시판 이름뿐이다(11-27a — 주 · 지역 이름을 넣지 않는다).
           지역을 보는 동안 주 고르기([QLD ▾])와 카드의 작은 주 표기(가격 아래 'QLD')는 숨긴다
+          (12-14a: 게시판 화면은 이제 주로 거르지 않는다 — 주 고르기는 지도 보기에서 지도를 그 주로 옮기는 것만 한다. koaus-state-pick.js)
           (html.koaus-area-on — 게시판 화면이 붙인다. [전체 보기]로 풀면 다시 보인다).
        ③ 이어 보기 — 게시판에 다시 들어오면 묻는 카드(11-27a, 사용자 지시 — 길 안내 앱의 "직장으로 주행하고 있나요?" 카드처럼):
               (핀)  Sunnybank 근처로 이어 보시겠어요?
@@ -36,7 +37,7 @@
    ─ 적어 두는 것: { o: {s,w,n,e}, c: {lat,lng}, z, label, state, t }. 위치 정보(기기의 현재 위치)는 쓰지 않는다 — 지도에서 본 범위뿐이다.
      state 는 적어만 둔다(11-26d 부터 이어 보기는 지금 보는 주와 상관없이 묻는다 — 지역은 주로 나누지 않는다).
      t = 그 범위를 마지막으로 본 때(이 기기의 시계). 14일 보관과 "새 글 N건"의 기준이다 — 글의 시각(서버)과 견주므로 기기 시계가 틀리면 건수가 조금 어긋날 수 있다(안내용 숫자).
-   ─ 싣는 주소(11-27b): accom · rent · jobs 가 koaus-area.js?v=1127b 로 싣는다. js 는 한 시간 캐시라 예전 파일과 새 화면이 섞일 수 있다
+   ─ 싣는 주소(11-27b · 12-14a): accom · rent · jobs 가 koaus-area.js?v=1214a 로 싣는다. js 는 한 시간 캐시라 예전 파일과 새 화면이 섞일 수 있다
      (예: 11-27a 의 CSS 는 .koaus-area-chip 을 숨긴다 → 새 화면의 창 안 [전체 보기]가 보이지 않는다).
      이 파일의 모양(CSS)이나 화면이 부르는 함수를 바꾸면 세 화면의 script 주소에 붙은 v 도 함께 바꾼다.
    ══════════════════════════════════════════════════════════════════ */
@@ -79,7 +80,7 @@
       var v = JSON.parse(localStorage.getItem(KEY + board) || 'null');
       if (!v || !okPlain(v.o) || !num(v.t)) return null;
       if (Date.now() - v.t > TTL || v.t - Date.now() > 60000) { localStorage.removeItem(KEY + board); return null; }
-      var out = { o: { s: v.o.s, w: v.o.w, n: v.o.n, e: v.o.e }, label: clean(v.label), state: STATE_RE.test(String(v.state || '')) ? v.state : '', t: v.t };
+      var out = { o: { s: v.o.s, w: v.o.w, n: v.o.n, e: v.o.e }, label: wide(v.o) ? '' : clean(v.label), state: STATE_RE.test(String(v.state || '')) ? v.state : '', t: v.t };   // 12-14a: 전에 적어 둔 넓은 범위의 이름은 쓰지 않는다
       if (v.c && num(v.c.lat) && num(v.c.lng)) out.c = { lat: v.c.lat, lng: v.c.lng };
       if (num(v.z) && v.z >= 3 && v.z <= 21) out.z = v.z;
       return out;
@@ -115,8 +116,15 @@
     } catch (_) {}
   }
 
+  // 12-14a: 넓은 범위인가 — 위아래나 좌우가 0.5도(약 50km)를 넘으면 한 동네의 이름으로 부르지 않는다.
+  //   사용자 화면(12-14): 지도는 멜버른인데 상세 필터에 "Brisbane City 근처만 보는 중". 넓게 본 범위(여러 도시)를 정하면
+  //   그 안에서 글이 가장 많은 동네의 이름이 붙었다 — 그 뒤 지도를 다른 도시로 옮기면 이름과 화면이 어긋난다.
+  var WIDE_DEG = 0.5;
+  function wide(bounds) { var o = plain(bounds); if (!o) return false; var dx = o.e >= o.w ? o.e - o.w : 360 - (o.w - o.e); return (o.n - o.s) > WIDE_DEG || dx > WIDE_DEG; }
   // 범위 안 글들의 동네 이름 가운데 가장 많은 것 — "Sunnybank QLD 4109" 꼴 주소(또는 외부 글의 suburbEn)에서 동네만
-  function labelFrom(posts) {
+  //   12-14a: bounds 를 주면 넓은 범위일 때 이름을 붙이지 않는다('' → "지도에서 정한 지역만 보는 중")
+  function labelFrom(posts, bounds) {
+    if (bounds && wide(bounds)) return '';
     var cnt = {}, best = '', max = 0;
     (posts || []).forEach(function (p) {
       if (!p) return;
@@ -278,7 +286,7 @@
     catch (e) { try { console.warn('[koaus-area] 시작 실패', e); } catch (_) {} }
   }
 
-  window.koausArea = { plain: plain, shim: shim, saved: saved, remember: remember, forget: forget, touch: touch, refresh: refresh, labelFrom: labelFrom,
+  window.koausArea = { plain: plain, shim: shim, saved: saved, remember: remember, forget: forget, touch: touch, refresh: refresh, labelFrom: labelFrom, wide: wide,
     nowText: nowText, where: where, ask: ask, hideCards: hideCards, TTL: TTL };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
