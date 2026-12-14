@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://www.google.com" />
   <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="koaus-v2.css?v=1215a" />   <!-- 12-15a: 목록 화면 새 모양(모바일) — style.css 뒤에 실어 덮어쓴다 -->
+  <link rel="stylesheet" href="koaus-v2.css?v=1215b" />   <!-- 12-15a: 목록 화면 새 모양(모바일) — style.css 뒤에 실어 덮어쓴다 -->
   <style>
     /* InfoWindow 기본 닫기 헤더 숨김 — 자체 .iw-close ✕가 대신함 (세로 압축) */
     .gm-style-iw-chr { display: none; }
@@ -96,7 +96,7 @@
   <script src="koaus-price-range.js?v=1214a" defer></script>   <!-- 11-28b: 상세 필터의 가격 범위 — 이중 슬라이더 + 가격대 막대그래프(쉐어 · 렌트). 화면과 짝이라 주소에 v -->
   <script src="koaus-post-ticket.js" defer></script>   <!-- 11-26c: 글 등록 표 — 11-27a: 게시판마다 하루(시드니 시각) 4건 · 세 게시판 모두(규칙과 짝) -->
   <script src="koaus-state-pick.js?v=1214a" defer></script>
-  <script src="koaus-v2.js?v=1215a" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
+  <script src="koaus-v2.js?v=1215b" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
   <script type="module" src="koaus-ext.js?v=1212c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
@@ -516,7 +516,7 @@
   <div class="filter-overlay" id="filterOverlay">
     <div class="filter-modal">
       <div class="filter-modal-header">
-        <span class="filter-modal-title">상세 필터 <em>Filters</em></span>
+        <span class="filter-modal-title">상세 필터</span>
         <button class="filter-modal-close" id="filterModalClose">✕</button>
       </div>
 
@@ -528,19 +528,19 @@
       </div>
 
       <div class="filter-section">
-        <label class="filter-section-label">Property Type</label>
+        <label class="filter-section-label">집 종류</label>
         <div class="filter-pills" id="filterPropTypes">
-          <button class="filter-pill active" data-prop="">All</button>
-          <button class="filter-pill" data-prop="house">House</button>
-          <button class="filter-pill" data-prop="apartment">Apartment</button>
-          <button class="filter-pill" data-prop="townhouse">Townhouse</button>
-          <button class="filter-pill" data-prop="villa">Villa</button>
-          <button class="filter-pill" data-prop="unit">Unit</button>
+          <button class="filter-pill active" data-prop="">전체</button>
+          <button class="filter-pill" data-prop="house">하우스</button>
+          <button class="filter-pill" data-prop="apartment">아파트</button>
+          <button class="filter-pill" data-prop="townhouse">타운하우스</button>
+          <button class="filter-pill" data-prop="villa">빌라</button>
+          <button class="filter-pill" data-prop="unit">유닛</button>
         </div>
       </div>
 
       <div class="filter-section">
-        <label class="filter-section-label">렌트 기간 Lease Term (중복 선택)</label>
+        <label class="filter-section-label">렌트 기간 (중복 선택)</label>
         <div class="toggle-group" id="filterTypes">
           <label class="toggle-pill"><input type="checkbox" data-type="ultra_short"> 초단기 (1개월 이하)</label>
           <label class="toggle-pill"><input type="checkbox" data-type="short"> 단기 (1개월~6개월)</label>
@@ -551,7 +551,7 @@
 
       <!-- 가격: 직접 입력창 2개 + 이중 슬라이더 양방향 동기화 ($0 ~ $9999 / 주) -->
       <div class="filter-section">
-        <label class="filter-section-label">Price / wk
+        <label class="filter-section-label">주당 렌트비
           <span class="dual-range-label" id="filterPriceLabel">$0 to $9999</span>
         </label>
         <div class="price-input-row">
@@ -576,9 +576,9 @@
 
       <!-- 방·욕실·주차 segmented (Bedrooms · Bathrooms · Car Spaces) -->
       <div class="filter-section">
-        <label class="filter-section-label">방 개수 Bedrooms</label>
+        <label class="filter-section-label">방 개수</label>
         <div class="seg-group" data-target="filterBedrooms">
-          <button class="seg-btn active" data-val="">Any</button>
+          <button class="seg-btn active" data-val="">상관없음</button>
           <button class="seg-btn" data-val="1">1+</button>
           <button class="seg-btn" data-val="2">2+</button>
           <button class="seg-btn" data-val="3">3+</button>
@@ -588,9 +588,9 @@
         <input type="hidden" id="filterBedrooms" value="" />
       </div>
       <div class="filter-section">
-        <label class="filter-section-label">욕실 개수 Bathrooms</label>
+        <label class="filter-section-label">욕실 개수</label>
         <div class="seg-group" data-target="filterBathrooms">
-          <button class="seg-btn active" data-val="">Any</button>
+          <button class="seg-btn active" data-val="">상관없음</button>
           <button class="seg-btn" data-val="1">1+</button>
           <button class="seg-btn" data-val="2">2+</button>
           <button class="seg-btn" data-val="3">3+</button>
@@ -600,9 +600,9 @@
         <input type="hidden" id="filterBathrooms" value="" />
       </div>
       <div class="filter-section">
-        <label class="filter-section-label">주차 공간 Car Spaces</label>
+        <label class="filter-section-label">주차 공간</label>
         <div class="seg-group" data-target="filterCarSpaces">
-          <button class="seg-btn active" data-val="">Any</button>
+          <button class="seg-btn active" data-val="">상관없음</button>
           <button class="seg-btn" data-val="1">1+</button>
           <button class="seg-btn" data-val="2">2+</button>
           <button class="seg-btn" data-val="3">3+</button>
@@ -613,18 +613,18 @@
       </div>
 
       <div class="filter-section">
-        <label class="filter-section-label">Options</label>
+        <label class="filter-section-label">옵션</label>
         <div class="toggle-group">
-          <label class="toggle-pill"><input type="checkbox" id="fParking"> 🅿 Parking</label>
-          <label class="toggle-pill"><input type="checkbox" id="fPet"> Pet Friendly</label>
-          <label class="toggle-pill"><input type="checkbox" id="fKids"> Kids OK</label>
-          <label class="toggle-pill"><input type="checkbox" id="fAirCon"> Air Con</label>
+          <label class="toggle-pill"><input type="checkbox" id="fParking"> 주차</label>
+          <label class="toggle-pill"><input type="checkbox" id="fPet"> 반려동물 가능</label>
+          <label class="toggle-pill"><input type="checkbox" id="fKids"> 아이 가능</label>
+          <label class="toggle-pill"><input type="checkbox" id="fAirCon"> 에어컨</label>
         </div>
       </div>
 
       <div class="filter-modal-actions">
-        <button class="filter-reset-btn" id="filterResetBtn">초기화 Reset</button>
-        <button class="filter-apply-btn" id="filterApplyBtn">적용하기 Apply</button>
+        <button class="filter-reset-btn" id="filterResetBtn">초기화</button>
+        <button class="filter-apply-btn" id="filterApplyBtn">적용하기</button>
       </div>
     </div>
   </div>
@@ -883,7 +883,7 @@
         <div class="rea-summary" id="detailSummary"></div>
 
         <div class="rea-section" id="detailLocation" style="display:none;">
-          <h3 class="rea-subtitle">Location</h3>
+          <h3 class="rea-subtitle">위치</h3>
           <div class="rea-map-wrap" id="detailMapWrap">
             <div class="detail-mini-map" id="detailMiniMap"></div>
             <button class="fullscreen-btn" id="detailMapFullscreenBtn" type="button" aria-label="전체화면">
@@ -895,14 +895,14 @@
           <!-- 길찾기 + 스트릿뷰 (agent.md §2-D Detail Page Standard — 의무 4요소) -->
           <div class="rea-loc-btns">
             <a class="rea-loc-btn" id="detailDirBtn" target="_blank" rel="noopener noreferrer">
-              <span>길찾기 <em>Get Directions</em></span><span class="rea-loc-arrow">›</span></a>
+              <span>길찾기</span><span class="rea-loc-arrow">›</span></a>
             <a class="rea-loc-btn" id="detailSvBtn" target="_blank" rel="noopener noreferrer">
-              <span>스트릿뷰 <em>Street View</em></span><span class="rea-loc-arrow">›</span></a>
+              <span>스트릿뷰</span><span class="rea-loc-arrow">›</span></a>
           </div>
         </div>
 
         <div class="rea-section">
-          <h3 class="rea-subtitle">Description</h3>
+          <h3 class="rea-subtitle">소개</h3>
           <div class="rea-desc" id="detailBody"></div>
           <button class="rea-more" id="detailMore" type="button" style="display:none;">더보기 ›</button>
         </div>

@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://www.google.com" />
   <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="koaus-v2.css?v=1215a" />   <!-- 12-15a: 목록 화면 새 모양(모바일) — style.css 뒤에 실어 덮어쓴다 -->
+  <link rel="stylesheet" href="koaus-v2.css?v=1215b" />   <!-- 12-15a: 목록 화면 새 모양(모바일) — style.css 뒤에 실어 덮어쓴다 -->
   <style>
     /* 11-28a: 사진 없는 글의 카드(.no-thumb) — 그림 칸이 없으니 높이는 글자만큼만(style.css 의 min-height:96px 는 80px 그림 칸에 맞춘 값이다).
        이 화면에 바로 적는 까닭: style.css 는 한 시간 캐시라, 새 화면과 예전 style.css 가 섞이면 빈 칸이 남은 높은 카드가 된다 */
@@ -92,7 +92,7 @@
   <script src="koaus-area.js?v=1214a" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
   <script src="koaus-post-ticket.js" defer></script>   <!-- 11-26c: 글 등록 표 — 11-27a: 게시판마다 하루(시드니 시각) 4건 · 세 게시판 모두(규칙과 짝) -->
   <script src="koaus-state-pick.js?v=1214a" defer></script>
-  <script src="koaus-v2.js?v=1215a" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
+  <script src="koaus-v2.js?v=1215b" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-job-profile.js?v=1119a"></script>   <!-- 11-04 ②: 일 구해요 프로필 + 사장님용 근처 목록 -->
 </head>
@@ -507,7 +507,7 @@
   <div class="filter-overlay" id="filterOverlay">
     <div class="filter-modal">
       <div class="filter-modal-header">
-        <span class="filter-modal-title">상세 필터 <em>Search</em></span>
+        <span class="filter-modal-title">상세 필터</span>
         <button class="filter-modal-close" id="filterModalClose">✕</button>
       </div>
       <!-- 11-27b(사용자 결정): 지도에서 정한 지역으로 좁혀 보는 중일 때만 보이는 줄 — [전체 보기]는 여기(상세 필터 창 안)에 둔다.
@@ -517,12 +517,12 @@
         <button type="button" class="koaus-area-chip" id="areaAllBtn">전체 보기</button>
       </div>
       <div class="filter-section">
-        <label class="filter-section-label" for="ffRegion">근무 지역 Region</label>
+        <label class="filter-section-label" for="ffRegion">근무 지역</label>
         <input class="write-input" id="ffRegion" type="text" autocomplete="off" placeholder="지역명 검색 (예: Sydney NSW)" />
         <ul class="addr-suggest" id="ffRegionSuggest"></ul>
       </div>
       <div class="filter-section">
-        <label class="filter-section-label" for="ffEmpType">근무 형태 Type</label>
+        <label class="filter-section-label" for="ffEmpType">근무 형태</label>
         <select class="write-input" id="ffEmpType">
           <option value="">전체</option>
           <option value="fulltime">풀타임</option>
@@ -736,7 +736,7 @@
         <div class="rea-summary" id="detailSummary"></div>
 
         <div class="rea-section" id="detailLocation" style="display:none;">
-          <h3 class="rea-subtitle">Location</h3>
+          <h3 class="rea-subtitle">위치</h3>
           <div class="rea-map-wrap" id="detailMapWrap">
             <div class="detail-mini-map" id="detailMiniMap"></div>
             <button class="fullscreen-btn" id="detailMapFullscreenBtn" type="button" aria-label="전체화면">
@@ -747,20 +747,20 @@
           </div>
           <div class="rea-loc-btns">
             <a class="rea-loc-btn" id="detailDirBtn" target="_blank" rel="noopener noreferrer">
-              <span>길찾기 <em>See travel times</em></span><span class="rea-loc-arrow">›</span></a>
+              <span>길찾기</span><span class="rea-loc-arrow">›</span></a>
             <a class="rea-loc-btn" id="detailSvBtn" target="_blank" rel="noopener noreferrer">
-              <span>스트릿뷰 <em>Street View</em></span><span class="rea-loc-arrow">›</span></a>
+              <span>스트릿뷰</span><span class="rea-loc-arrow">›</span></a>
           </div>
         </div>
 
         <div class="rea-section">
-          <h3 class="rea-subtitle">Description</h3>
+          <h3 class="rea-subtitle">소개</h3>
           <div class="rea-desc" id="detailBody"></div>
           <button class="rea-more" id="detailMore" type="button" style="display:none;">더보기 ›</button>
         </div>
 
         <div class="rea-section" id="detailFeaturesSec" style="display:none;">
-          <h3 class="rea-subtitle">Job features</h3>
+          <h3 class="rea-subtitle">특징</h3>
           <ul class="rea-features" id="detailFeatures"></ul>
         </div>
 
