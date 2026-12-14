@@ -20,10 +20,12 @@
 //           호주나라 · 호주바다(ext_ads)는 화면에서 읽는 곳이 아직 없다(규칙에 match 없음) — 지도 핀 · 광고 형식 칸을 만들 때 쓸 본문만 함께 적어 둔다. 전화번호는 ext_vault 에만.
 //           바꿀 때 상대 사이트를 다시 읽지 않는다: full 로 바꾸면 ext_vault 의 본문으로 연다(openVault, 실행마다 OPEN_CAP 건), link 로 바꾸면 화면용 본문 · ext_private 를 지운다(closeVault).
 //           ext_sources.openApplied('full' | 'opening' | 'link')가 어디까지 했는지를 적는다.
+//  - 12-14b: 유튜브 채널의 새 영상을 홈 영상 칸(videos)으로 — ytSync(3시간마다) · ytAdmin(관리자). 맨 아래 묶음과 yt.js 참고. 키는 Secret Manager 의 YT_API_KEY.
 //  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 functions-ext/.env 의 GEOCODE_KEY(Geocoding API 전용 키)가 있을 때만 구글에 묻고 geo_cache 에 저장.
 // ═══════════════════════════════════════════════════════════════════
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { defineSecret } = require('firebase-functions/params');   // 12-14b: YT_API_KEY
 const { setGlobalOptions } = require('firebase-functions/v2');
 const logger = require('firebase-functions/logger');
 const admin = require('firebase-admin');
@@ -31,6 +33,7 @@ const { SOURCES, UA } = require('./sources');
 const { parseListFor, parseDetailFor, publicBody } = require('./parsers');
 const { derive } = require('./derive');
 const { findSuburb } = require('./suburbs-ko');
+const YT = require('./yt');   // 12-14b: 유튜브 채널의 새 영상(셈만 하는 부분)
 
 if (!admin.apps.length) admin.initializeApp();
 setGlobalOptions({ region: 'australia-southeast1', maxInstances: 2 });
@@ -817,6 +820,160 @@ exports.extMine = onCall({ timeoutSeconds: 60, memory: '256MiB' }, async (req) =
     if (e instanceof HttpsError) throw e;
     logger.error('[ext] extMine 실패', action || '', e);
     throw new HttpsError('internal', '잠시 뒤에 다시 해 주십시오.');
+  }
+});
+
+
+// ═══ 12-14b: 유튜브 채널의 새 영상을 홈 영상 칸으로 ═══════════════════════════════
+//   사용자 결정(11-29 "홈 숏츠 영상은 링크를 일일이 넣기 힘들어 자동 수집·등록", 12-14 "유튜브 먼저 바로 진행하자"):
+//     관리자 화면에서 채널을 넣어 두면 3시간마다 새 영상을 확인해 videos 컬렉션(홈 영상 칸이 읽는 곳)에 넣는다.
+//   · YouTube 가 제공하는 공식 연결(YouTube Data API v3)만 쓴다(yt.js 머리말). 키는 Secret Manager 의 YT_API_KEY —
+//     터미널에서 `npx firebase functions:secrets:set YT_API_KEY` 로만 넣는다(채팅 · Claude Code 에 붙여 넣지 않는다).
+//     ⚠️ 오류 글 · 기록에 요청 주소를 넣지 않는다(주소에 키가 들어 있다).
+//   · yt_channels/{UC…}: { channelId, title, uploads, kind('shorts' | 'all'), auto, enabled, seen[], imported, lastRunAt, lastAdded, lastError }
+//     규칙에 match 가 없어 화면에서는 읽고 쓸 수 없다 — 관리자 화면은 ytAdmin 으로만 다룬다.
+//   · videos/{yt_<영상 id>}: 유저가 등록한 영상과 같은 칸(videoId · url · title · status · authorUid · createdAt) +
+//     source:'yt' · channelId · channelTitle · publishedAt · durationSec · checkedAt.  authorUid 는 'yt:<채널 id>'(회원 uid 가 아니다).
+//   · 처음 넣은 채널은 최근 YT_FIRST 개만 가져온다(홈 영상 칸은 20개 — 한 채널이 칸을 다 채우지 않게). 그 뒤로는 새 영상만.
+//     이미 본 영상(seen)은 다시 넣지 않는다 — 관리자가 내린(지운) 영상이 다음 확인 때 되살아나지 않는다.
+//   · kind 'shorts' = YT_SHORT_SEC(60)초 이하만(관리자 화면의 승인 기준 "60초 이하"와 같다. 세로 영상인지는 API 가 알려 주지 않는다).
+//   · 공개가 아니거나 다른 사이트에 넣을 수 없는 영상 · 생방송은 넣지 않는다. 넣은 영상은 7일마다 다시 확인해
+//     내려갔거나 막힌 영상은 status:'removed' 로 숨긴다(문서는 남긴다), 제목은 새로 받아 적는다(받아 둔 자료를 30일 넘게 묵히지 않는다).
+const YT_API_KEY = defineSecret('YT_API_KEY');
+const YT_API = 'https://www.googleapis.com/youtube/v3/';
+const YT_FIRST = 3, YT_FEED = 15, YT_SEEN_CAP = 100, YT_MAX_CHANNELS = 30, YT_SHORT_SEC = 60, YT_RECHECK_DAYS = 7, YT_RECHECK_CAP = 50;
+const ytCol = () => db().collection('yt_channels');
+const videosCol = () => db().collection('videos');
+async function ytGet(path, params) {
+  let key = '';
+  try { key = String(YT_API_KEY.value() || '').trim(); } catch (_) { key = ''; }
+  if (!key) throw new Error('YT_API_KEY 가 없습니다 — 터미널에서 npx firebase functions:secrets:set YT_API_KEY 로 넣은 뒤 functions:ext 를 다시 배포해야 합니다.');
+  let r;
+  try { r = await fetch(YT_API + path + '?' + new URLSearchParams({ ...params, key }).toString(), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); }
+  catch (e) { throw new Error('YouTube 연결 실패(' + netWhy(e) + ') ' + path); }   // 주소는 적지 않는다(키가 들어 있다)
+  let j = null;
+  try { j = await r.json(); } catch (_) { j = null; }
+  if (!r.ok) throw new Error('YouTube API ' + r.status + ' ' + path + ((j && j.error && j.error.message) ? ' — ' + String(j.error.message).replace(/key=[^&\s]+/g, 'key=…').slice(0, 200) : ''));
+  return j || {};
+}
+const ytChannelView = (id, d) => ({ id, title: d.title || '', kind: d.kind === 'all' ? 'all' : 'shorts', auto: d.auto !== false, enabled: d.enabled !== false,
+  imported: Number(d.imported) || 0, lastAdded: Number(d.lastAdded) || 0, lastRunAt: msAt(d.lastRunAt), lastError: d.lastError || '' });
+// 채널 하나 확인 — 새 영상을 videos 에 넣고 몇 개 넣었는지 돌려준다
+async function ytSyncChannel(id, ch) {
+  const ref = ytCol().doc(id);
+  const up = YT.pickUploads(await ytGet('playlistItems', { part: 'snippet,contentDetails', playlistId: ch.uploads, maxResults: String(YT_FEED) }));
+  const seen = Array.isArray(ch.seen) ? ch.seen.filter(x => typeof x === 'string') : [];
+  const seenSet = new Set(seen);
+  const fresh = up.filter(v => !seenSet.has(v.videoId));
+  const first = !ch.lastRunAt;
+  const kind = ch.kind === 'all' ? 'all' : 'shorts';
+  let added = 0, skipped = 0;
+  if (fresh.length) {
+    const info = YT.pickVideos(await ytGet('videos', { part: 'snippet,contentDetails,status', id: fresh.map(v => v.videoId).join(','), maxResults: '50' }));
+    let ok = fresh.filter(v => YT.okToShow(info.get(v.videoId), kind, YT_SHORT_SEC));
+    skipped = fresh.length - ok.length;
+    ok.sort((a, b) => b.publishedMs - a.publishedMs);
+    if (first) ok = ok.slice(0, YT_FIRST);
+    ok.reverse();   // 오래된 것부터 넣는다 — createdAt 순서가 올린 순서와 같아진다(홈은 createdAt 이 큰 것부터 보여 준다)
+    const base = Date.now();
+    for (let i = 0; i < ok.length; i++) {
+      const v = ok[i], x = info.get(v.videoId);
+      const vref = videosCol().doc('yt_' + v.videoId);
+      if ((await vref.get()).exists) continue;
+      if (!(await videosCol().where('videoId', '==', v.videoId).limit(1).get()).empty) continue;   // 회원이 이미 등록한 영상
+      await vref.set({ videoId: v.videoId, url: (kind === 'shorts' ? 'https://www.youtube.com/shorts/' : 'https://www.youtube.com/watch?v=') + v.videoId,
+        title: (x.title || v.title || '').slice(0, 200), status: ch.auto === false ? 'pending' : 'approved', authorUid: 'yt:' + id, createdAt: TS.fromMillis(base + i),
+        source: 'yt', channelId: id, channelTitle: (ch.title || '').slice(0, 100), publishedAt: TS.fromMillis(v.publishedMs || base), durationSec: x.sec, checkedAt: TS.now() });
+      added++;
+    }
+  }
+  const nextSeen = Array.from(new Set(up.map(v => v.videoId).concat(seen))).slice(0, YT_SEEN_CAP);   // 이번에 본 것 + 전에 본 것(새 것부터)
+  await ref.set({ seen: nextSeen, lastRunAt: TS.now(), lastAdded: added, lastError: '', imported: FV.increment(added), updatedAt: TS.now() }, { merge: true });
+  return { id, title: ch.title || '', found: up.length, fresh: fresh.length, added, skipped, first };
+}
+// 켜 둔 채널 전부(또는 하나) 확인. 채널 하나가 실패해도 나머지는 계속한다(실패 이유는 그 채널 문서에)
+async function ytSyncAll(onlyId) {
+  const rows = [];
+  if (onlyId) { const s = await ytCol().doc(onlyId).get(); if (!s.exists) throw new HttpsError('not-found', '목록에 없는 채널입니다.'); rows.push([s.id, s.data() || {}]); }
+  else (await ytCol().where('enabled', '==', true).limit(YT_MAX_CHANNELS).get()).forEach(s => rows.push([s.id, s.data() || {}]));
+  const results = [];
+  for (const [id, ch] of rows) {
+    try { results.push(await ytSyncChannel(id, ch)); }
+    catch (e) {
+      const why = String((e && e.message) || e).slice(0, 300);
+      try { await ytCol().doc(id).set({ lastError: why, lastTriedAt: TS.now() }, { merge: true }); } catch (_) { /* 적지 못해도 계속 */ }
+      results.push({ id, title: ch.title || '', error: why });
+      logger.warn('[yt] 채널 확인 실패', id, why);
+    }
+  }
+  return results;
+}
+// 넣어 둔 영상 다시 확인(7일마다, 한 번에 50개) — 내려갔거나 막힌 영상은 숨기고, 제목은 새로 적는다
+async function ytRecheck() {
+  const cut = TS.fromMillis(Date.now() - YT_RECHECK_DAYS * 86400000);
+  const rows = [];
+  (await videosCol().where('checkedAt', '<', cut).limit(YT_RECHECK_CAP).get()).forEach(s => { const d = s.data() || {}; if (d.source === 'yt' && YT.VID_RE.test(String(d.videoId || ''))) rows.push([s.ref, d]); });
+  if (!rows.length) return { checked: 0, removed: 0 };
+  const info = YT.pickVideos(await ytGet('videos', { part: 'snippet,contentDetails,status', id: rows.map(([, d]) => d.videoId).join(','), maxResults: '50' }));
+  let removed = 0;
+  for (const [ref, d] of rows) {
+    const x = info.get(d.videoId);
+    if (!x || !x.isPublic || !x.embeddable) { await ref.set({ status: 'removed', removedWhy: !x ? 'gone' : !x.isPublic ? 'private' : 'noembed', removedFrom: d.status || '', checkedAt: TS.now() }, { merge: true }); removed++; }
+    else await ref.set({ title: (x.title || d.title || '').slice(0, 200), checkedAt: TS.now() }, { merge: true });
+  }
+  return { checked: rows.length, removed };
+}
+// 3시간마다
+exports.ytSync = onSchedule({ schedule: 'every 3 hours', timeZone: 'Australia/Brisbane', timeoutSeconds: 300, memory: '256MiB', retryCount: 0, secrets: [YT_API_KEY] }, async () => {
+  let results = [], recheck = null;
+  try { results = await ytSyncAll(''); } catch (e) { logger.error('[yt] 확인 실패', String((e && e.message) || e)); }
+  try { recheck = await ytRecheck(); } catch (e) { logger.warn('[yt] 다시 확인 실패', String((e && e.message) || e)); }
+  logger.info('[yt] run', JSON.stringify({ results, recheck }));
+});
+// 관리자: 채널 목록 · 추가 · 설정 · 빼기 · 지금 확인
+exports.ytAdmin = onCall({ timeoutSeconds: 120, memory: '256MiB', secrets: [YT_API_KEY] }, async (req) => {
+  const t = req.auth && req.auth.token;
+  if (!t || t.admin !== true) throw new HttpsError('permission-denied', '관리자만 쓸 수 있습니다.');
+  const data = req.data || {}, action = data.action;
+  const list = async () => { const out = []; (await ytCol().limit(YT_MAX_CHANNELS + 10).get()).forEach(s => out.push(ytChannelView(s.id, s.data() || {}))); out.sort((a, b) => a.title.localeCompare(b.title)); return out; };
+  try {
+    if (action === 'list') return { channels: await list(), max: YT_MAX_CHANNELS, first: YT_FIRST, shortSec: YT_SHORT_SEC };
+    if (action === 'add') {
+      const who = YT.parseChannelInput(data.q);
+      if (!who) throw new HttpsError('invalid-argument', '채널 주소를 읽지 못했습니다. https://www.youtube.com/@이름 · @이름 · https://www.youtube.com/channel/UC… 가운데 하나로 넣어 주십시오.');
+      if ((await ytCol().limit(YT_MAX_CHANNELS + 1).get()).size >= YT_MAX_CHANNELS) throw new HttpsError('failed-precondition', '채널은 ' + YT_MAX_CHANNELS + '개까지 넣을 수 있습니다.');
+      const ch = YT.pickChannel(await ytGet('channels', Object.assign({ part: 'snippet,contentDetails', maxResults: '1' }, who.id ? { id: who.id } : { forHandle: who.handle })));
+      if (!ch) throw new HttpsError('not-found', '그 채널을 찾지 못했습니다. 주소를 다시 확인해 주십시오.');
+      const ref = ytCol().doc(ch.id);
+      if ((await ref.get()).exists) throw new HttpsError('already-exists', '이미 목록에 있는 채널입니다: ' + ch.title);
+      const doc = { channelId: ch.id, title: ch.title, uploads: ch.uploads, kind: data.kind === 'all' ? 'all' : 'shorts', auto: data.auto !== false, enabled: true, seen: [], imported: 0, lastAdded: 0, lastError: '', addedAt: TS.now(), updatedAt: TS.now() };
+      await ref.set(doc);
+      let first = null;
+      try { first = await ytSyncChannel(ch.id, doc); }
+      catch (e) { first = { id: ch.id, error: String((e && e.message) || e).slice(0, 300) }; await ref.set({ lastError: first.error }, { merge: true }); }
+      return { added: ytChannelView(ch.id, (await ref.get()).data() || doc), first, channels: await list() };
+    }
+    const id = String(data.id || '');
+    if (action === 'run' && !id) return { results: await ytSyncAll(''), channels: await list() };
+    if (!YT.UC_RE.test(id)) throw new HttpsError('invalid-argument', '채널을 골라 주십시오.');
+    const ref = ytCol().doc(id), snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', '목록에 없는 채널입니다.');
+    if (action === 'run') return { results: await ytSyncAll(id), channels: await list() };
+    if (action === 'set') {
+      const upd = { updatedAt: TS.now() };
+      if (typeof data.enabled === 'boolean') upd.enabled = data.enabled;
+      if (typeof data.auto === 'boolean') upd.auto = data.auto;
+      if (data.kind === 'all' || data.kind === 'shorts') upd.kind = data.kind;
+      if (Object.keys(upd).length === 1) throw new HttpsError('invalid-argument', '바꿀 값이 없습니다.');
+      await ref.set(upd, { merge: true });
+      return { channels: await list() };
+    }
+    if (action === 'remove') { await ref.delete(); return { removed: id, note: '이미 가져온 영상은 그대로 둡니다(영상 승인 칸의 [내리기]로 하나씩 내립니다).', channels: await list() }; }
+    throw new HttpsError('invalid-argument', 'action 은 list · add · set · remove · run 중 하나입니다.');
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    logger.error('[yt] ytAdmin 실패', action || '', String((e && e.message) || e));
+    throw new HttpsError('internal', '유튜브 가져오기 오류(' + (action || '?') + '): ' + String((e && e.message) || e).slice(0, 300));
   }
 });
 
