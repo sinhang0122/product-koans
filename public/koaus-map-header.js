@@ -205,7 +205,8 @@
     var tList = document.createElement('button');
     tList.type = 'button';
     tList.className = 'kmh-tab';
-    tList.textContent = 'List View';   // 11-08: 영어 표기(사용자 지시 2)
+    var v2 = !!document.querySelector('link[href*="koaus-v2.css"]');   // 12-15a: 새 모양(v2)을 실은 화면(쉐어 · 렌트 · 구인)만 한글 라벨 — 사용자 12-14 시안의 규칙 ①. 다른 게시판은 11-08 의 영어 표기 그대로
+    tList.textContent = v2 ? '목록' : 'List View';
     tList.addEventListener('click', function () {
       closeDrop();
       var lb = document.getElementById('viewListBtn');
@@ -215,7 +216,7 @@
     var tMap = document.createElement('button');
     tMap.type = 'button';
     tMap.className = 'kmh-tab kmh-active';
-    tMap.textContent = 'Map View';
+    tMap.textContent = v2 ? '지도' : 'Map View';
     tMap.setAttribute('aria-current', 'true');
 
     tog.appendChild(tList); tog.appendChild(tMap);

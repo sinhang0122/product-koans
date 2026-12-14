@@ -1,0 +1,105 @@
+/* ══════════════════════════════════════════════════════════════════
+   KoAus · 새 모양(v2) — 쉐어 · 렌트 · 구인의 목록 화면, 모바일(768px 이하)만  (12-15a)
+   ─ 사용자 결정(12-14): 시안 "쉐어 목록 화면 — 지금과 시안"대로 진행, 히어로 배너는 맨 위(시안 ①).
+   ─ 규칙 5개: ① 라벨은 한글만(List View · Map View → 목록 · 지도 — 화면 파일에서 고침)
+               ② 테두리 대신 옅은 면   ③ 검정은 한 곳만(지금 보고 있는 보기)
+               ④ 글자 크기 세 단계(제목 15.5 · 본문 13.5 · 작은 글씨 12.5)   ⑤ 한 줄에 최대 세 개
+   ─ 화면 파일의 뼈대(DOM) · 스크립트는 그대로 두고 모양만 덮어쓴다 — 기능과 시험이 기대는 class · id 를 바꾸지 않는다.
+     · 글 카드: 사진(84px) | 제목 → 동네 · 주 · 날짜 → 가격.  DOM 의 순서(가격 → 동네 → 날짜)는 그대로이고 flex order 로만 바꾼다.
+     · 사진이 없는 글(.no-thumb): 쉐어 · 렌트 목록(#postGrid)에서는 같은 자리에 집 그림 칸(배경 그림)을 둔다 — 줄 높이를 맞추려고.
+       (11-28a 에는 "사진이 없는 글은 그림 칸을 두지 않는다"였다 — 12-14 시안에서 다시 넣기로 함.) 구인 목록에는 두지 않는다.
+     · 검색: 범위 고르기 · [검색] 단추를 모바일에서 감춘다(범위는 '제목 + 내용' 그대로, 자판의 검색/Enter 로 찾는다).
+     · "← 홈으로" · 게시판 부제는 모바일에서 감춘다(아래 탭의 '홈').
+   ─ 이 파일은 accom · rent · jobs 만 싣는다(style.css 뒤에). 컴퓨터 화면(769px 이상)은 건드리지 않는다.
+   ─ 어두운 화면: 색은 아래 --kv2-* 변수로만 쓴다.
+   ══════════════════════════════════════════════════════════════════ */
+:root{--kv2-fill:#f3f4f6;--kv2-fill2:#f7f7f8;--kv2-line:#eeeeee;--kv2-sub:#767676;--kv2-ink:#111111;--kv2-on:#ffffff;}
+:root[data-theme="dark"]{--kv2-fill:#26282c;--kv2-fill2:#1f2124;--kv2-line:#2e3035;--kv2-sub:#a3a7ae;--kv2-ink:#f4f4f5;--kv2-on:#111111;}
+
+@media (max-width:768px){
+  /* 화면 양옆 여백은 16px 하나로(아래 조각들은 옆 여백을 따로 두지 않는다). 조각 사이 간격은 각자의 위 여백으로 */
+  html body .page-container{padding:0 16px 48px;gap:0;}
+  /* ── 히어로 배너: 맨 위, 둥근 카드 + "광고" 표시. 그림 비율(18:7)은 그대로 — 광고 그림을 자르지 않는다 ── */
+  html body .page-container > .koaus-hero:not([hidden]){width:auto;max-width:none;margin:8px 0 0;border-radius:14px;overflow:hidden;position:relative;}
+  html body .page-container > .koaus-hero .koaus-hero-pc .swiper{border-radius:0;box-shadow:none;}
+  html body .page-container > .koaus-hero:not([hidden]) + .notice-section{margin-top:8px;border-top:1px solid var(--kv2-line);}
+  html body .page-container > .koaus-hero:not([hidden]):not(:empty)::after{content:"광고";position:absolute;right:10px;top:9px;z-index:6;font:700 10.5px/1.5 var(--font,sans-serif);color:#fff;background:rgba(0,0,0,.42);border-radius:5px;padding:0 6px;pointer-events:none;}
+
+  /* ── 공지 줄: 얇은 한 줄 ── */
+  html body .notice-section{margin:0 -16px;padding:0;background:var(--kv2-fill2);border:0;border-bottom:1px solid var(--kv2-line);border-radius:0;}
+  html body .notice-section .notice-row{min-height:0;height:34px;padding:0 12px 0 16px;gap:8px;border:0;background:transparent;border-radius:0;box-shadow:none;align-items:center;}
+  html body .notice-section .notice-badge{font-size:0;padding:2px 6px;border-radius:5px;background:var(--kv2-fill);color:var(--kv2-ink);border:0;letter-spacing:0;}
+  html body .notice-section .notice-badge::after{content:"공지";font:800 11px/1.5 var(--font,sans-serif);}
+  html body .notice-section .ticker-sep{display:none;}
+  html body .notice-section .ticker-sponsor{font-size:12.5px;font-weight:700;color:var(--kv2-ink);background:transparent;padding:0;}
+  html body .notice-section .ticker-fixed{background:transparent;gap:8px;padding:0;border:0;}
+  html body .notice-section .ticker-content{font-size:12.5px;color:var(--kv2-sub);font-weight:500;}
+  html body .notice-section .ticker-nav-group{border:0;background:transparent;gap:0;}
+  html body .notice-section .ticker-nav{width:24px;height:28px;border:0;background:transparent;color:var(--kv2-sub);font-size:16px;padding:0;min-width:0;border-radius:0;box-shadow:none;}
+
+  /* ── 제목 줄: 게시판 이름 + 글 수. 부제 · 홈으로는 감춘다 ── */
+  html body .page-header{margin:10px 0 0;padding:0;border:0;min-height:0;align-items:baseline;}
+  html body .page-header .page-title{font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.25;margin:0;display:inline;}
+  html body .page-header .page-subtitle,html body .page-header .page-back{display:none !important;}
+  html body .page-header .board-count{display:inline;margin:0 0 0 8px;padding:0;font-size:13px;font-weight:600;color:var(--kv2-sub);background:transparent;border:0;}
+
+  /* ── 검색: 옅은 칸 하나 ── */
+  html body .koaus-search-bar{margin:8px 0 0;width:auto;max-width:none;padding:0;border:0;background:transparent;}
+  html body .koaus-search-bar .koaus-search-row{display:flex;gap:8px;align-items:center;position:relative;margin:0;padding:0;}
+  html body .koaus-search-bar .koaus-search-scope,html body .koaus-search-bar .koaus-search-btn{display:none !important;}
+  html body .koaus-search-bar .koaus-search-input{flex:1;min-width:0;height:46px;border:0;border-radius:12px;background:var(--kv2-fill) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><path d='m20 20-3.500-3.500'/></svg>") no-repeat 14px center/18px 18px;padding:0 40px 0 40px;font-size:15px;color:var(--kv2-ink);box-shadow:none;outline:0;margin:0;width:auto;-webkit-appearance:none;appearance:none;}
+  html body .koaus-search-bar .koaus-search-input::placeholder{color:#8a8f98;}
+  html body .koaus-search-bar .koaus-search-clear:not([hidden]){position:absolute;right:8px;top:8px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--kv2-sub);font-size:14px;padding:0;min-width:0;}
+
+  /* ── 보기 전환 + 상세 필터 ── */
+  html body .accom-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0;padding:0;border:0;background:transparent;}
+  html body .accom-controls .view-toggle{flex:1 1 calc(100% - 54px);min-width:0;display:flex;background:var(--kv2-fill);border:0;border-radius:12px;padding:4px;gap:0;height:46px;box-shadow:none;overflow:visible;}
+  html body .accom-controls .view-toggle .view-btn{flex:1 1 0;height:38px;border:0;border-radius:9px;background:transparent;color:var(--kv2-sub);font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;padding:0;min-width:0;box-shadow:none;}
+  html body .accom-controls .view-toggle .view-btn.active{background:var(--kv2-ink);color:var(--kv2-on);}
+  html body .accom-controls .accom-ctrl-actions{display:contents;}
+  html body .accom-controls #filterModalBtn{order:2;flex:0 0 46px;width:46px;height:46px;min-width:0;padding:0;border:0;border-radius:12px;font-size:0;color:transparent;position:relative;box-shadow:none;
+    background:var(--kv2-fill) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23222' stroke-width='2.2' stroke-linecap='round'><path d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12'/><circle cx='16' cy='6' r='2'/><circle cx='10' cy='12' r='2'/><circle cx='18' cy='18' r='2'/></svg>") no-repeat center/20px 20px;}
+  :root[data-theme="dark"] body .accom-controls #filterModalBtn{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23eee' stroke-width='2.2' stroke-linecap='round'><path d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12'/><circle cx='16' cy='6' r='2'/><circle cx='10' cy='12' r='2'/><circle cx='18' cy='18' r='2'/></svg>");}
+  html.koaus-area-on body .accom-controls #filterModalBtn::after{content:"";position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--kv2-ink);margin:0;font-size:0;}
+  /* 글쓰기 · 역할 단추(있을 때만): 다음 줄에 */
+  html body .accom-controls .accom-ctrl-actions > :not(#filterModalBtn){order:5;flex:1 1 0;height:42px;border-radius:12px;font-size:14px;font-weight:700;padding:0 10px;min-width:0;}
+  html body .accom-controls .accom-ctrl-actions > .board-write-btn--ghost:not(#filterModalBtn){background:var(--kv2-fill);border:0;color:var(--kv2-ink);}
+  html body .accom-controls > .board-count{order:4;flex:1 0 100%;font-size:12.5px;color:var(--kv2-sub);font-weight:600;margin:0;padding:0;background:transparent;border:0;}
+  html body .accom-controls .koaus-state-sel{display:none !important;}
+
+  /* ── 프로필 안내: 옅은 한 덩어리 ── */
+  html body .koaus-seeker-entry{margin:10px 0 0;padding:10px 14px;border:0;border-radius:12px;background:var(--kv2-fill2);display:flex;flex-direction:row;align-items:center;gap:10px;box-shadow:none;text-decoration:none;}
+  html body .koaus-seeker-entry .kse-text{flex:1;min-width:0;font-size:13px;line-height:1.5;color:var(--kv2-sub);font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  html body .koaus-seeker-entry .kse-text strong{color:var(--kv2-ink);font-weight:700;}
+  html body .koaus-seeker-entry .kse-cta{flex:0 0 auto;font-size:13.5px;font-weight:800;color:var(--kv2-ink);white-space:nowrap;margin:0;padding:0;background:transparent;border:0;}
+
+  /* ── 글 목록: 줄 사이를 얇은 선으로 ── */
+  html body #listView{margin:0;padding:0;}
+  html body #postGrid,html body #postList{display:block;gap:0;margin:0;padding:0;}
+  html body #postGrid > .accom-card,html body #postList > .accom-card{display:flex;gap:12px;align-items:flex-start;margin:0;padding:12px 2px;border:0;border-bottom:1px solid var(--kv2-line);border-radius:0;background-color:transparent;box-shadow:none;max-width:none;min-height:0;position:relative;transform:none;}
+  html body #postGrid > .accom-card .accom-card-thumb,html body #postList > .accom-card .accom-card-thumb{flex:0 0 84px;width:84px;height:84px;border-radius:10px;overflow:hidden;margin:0;background:var(--kv2-fill);}
+  html body #postGrid > .accom-card .accom-card-thumb img,html body #postList > .accom-card .accom-card-thumb img{width:100%;height:100%;object-fit:cover;display:block;border-radius:0;}
+  /* 사진 없는 글(쉐어 · 렌트): 같은 자리에 집 그림 칸 */
+  html body #postGrid > .accom-card.no-thumb{padding-left:98px;background-repeat:no-repeat;background-position:2px 12px;background-size:84px 84px;min-height:109px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 84'><rect width='84' height='84' rx='10' fill='%23f3f4f6'/><g fill='none' stroke='%23b6bac1' stroke-width='1.8' stroke-linejoin='round'><path d='M30 41 42 31l12 10v13H30z'/><path d='M39 54v-7h6v7'/></g></svg>");}
+  :root[data-theme="dark"] body #postGrid > .accom-card.no-thumb{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 84'><rect width='84' height='84' rx='10' fill='%2326282c'/><g fill='none' stroke='%236b7078' stroke-width='1.8' stroke-linejoin='round'><path d='M30 41 42 31l12 10v13H30z'/><path d='M39 54v-7h6v7'/></g></svg>");}
+  html body #postGrid > .accom-card .accom-card-info,html body #postList > .accom-card .accom-card-info{flex:1;min-width:0;padding:0;margin:0;display:block;}
+  html body #postGrid > .accom-card .accom-card-row1,html body #postList > .accom-card .accom-card-row1{display:flex;align-items:flex-start;gap:6px;margin:0;padding:0;}
+  html body #postGrid > .accom-card .accom-card-title2,html body #postList > .accom-card .accom-card-title2{flex:1;min-width:0;font-size:15.5px;font-weight:700;letter-spacing:-.02em;line-height:1.35;color:var(--kv2-ink);margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;}
+  html body #postGrid > .accom-card .bookmark-btn,html body #postList > .accom-card .bookmark-btn{color:var(--kv2-sub);}
+  html body #postGrid > .accom-card .bookmark-btn.is-saved,html body #postList > .accom-card .bookmark-btn.is-saved{color:var(--kv2-ink);}
+  html body #postGrid > .accom-card .ext-tag,html body #postList > .accom-card .ext-tag{font-size:11px;font-weight:600;color:var(--kv2-sub);background:var(--kv2-fill);border:0;border-radius:6px;padding:1px 6px;white-space:nowrap;}
+  /* 둘째 줄: 동네 · 주 · 날짜(작은 글씨) → 가격(굵게). DOM 순서는 그대로, 보이는 순서만 바꾼다 */
+  html body #postGrid > .accom-card .accom-card-row2,html body #postList > .accom-card .accom-card-row2{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0;row-gap:0;margin:4px 0 0;padding:0;font-size:12.5px;color:var(--kv2-sub);}
+  html body #postGrid > .accom-card .accom-card-price-wrap,html body #postList > .accom-card .accom-card-price-wrap{display:contents;}
+  html body #postGrid > .accom-card .accom-card-sub,html body #postList > .accom-card .accom-card-sub{order:1;flex:0 1 auto;min-width:0;font-size:12.5px;font-weight:500;color:var(--kv2-sub);margin:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%;text-align:left;}
+  html body #postGrid > .accom-card .accom-card-state,html body #postList > .accom-card .accom-card-state{order:2;font-size:12.5px;font-weight:500;color:var(--kv2-sub);margin:0;padding:0;background:transparent;border:0;letter-spacing:0;}
+  html body #postGrid > .accom-card .accom-card-date,html body #postList > .accom-card .accom-card-date{order:3;font-size:12.5px;font-weight:500;color:var(--kv2-sub);opacity:1;margin:0;padding:0;position:static;white-space:nowrap;}
+  html body #postGrid > .accom-card .accom-card-sub + .accom-card-date::before,html body #postList > .accom-card .accom-card-sub + .accom-card-date::before,
+  html body #postGrid > .accom-card .accom-card-row2 > .accom-card-date:not(:first-child)::before,html body #postList > .accom-card .accom-card-row2 > .accom-card-date:not(:first-child)::before{content:"·";margin:0 4px;}
+  html body #postGrid > .accom-card .accom-card-state::before,html body #postList > .accom-card .accom-card-state::before{content:"·";margin:0 4px;}
+  html body #postGrid > .accom-card .accom-price,html body #postList > .accom-card .accom-price,
+  html body #postGrid > .accom-card .accom-card-find,html body #postList > .accom-card .accom-card-find{order:9;flex:1 0 100%;margin:5px 0 0;padding:0;font-size:16.5px;font-weight:800;letter-spacing:-.01em;color:var(--kv2-ink);background:transparent;border:0;text-align:left;line-height:1.3;}
+  html body #postGrid > .accom-card .accom-price small,html body #postList > .accom-card .accom-price small{font-size:12.5px;font-weight:600;color:var(--kv2-sub);}
+  html body .pagination{margin:16px 0 8px;}
+}
