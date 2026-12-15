@@ -13,6 +13,10 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 12-16a: 위 막대 — 밝을 때 흰 바탕 · 어두운 글자, 어두울 때 검정 바탕 · 밝은 글자(values-night/koaus.xml).
+             사이트가 뜨면 사이트의 밝은/어두운 모드에 맞춘다(KoAusNativePlugin.setBars) -->
+        <item name="android:statusBarColor">@color/koaus_bar</item>
+        <item name="android:windowLightStatusBar">@bool/koaus_light_bar</item>
     </style>
 
 

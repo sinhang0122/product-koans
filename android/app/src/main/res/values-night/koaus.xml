@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 12-16a: 휴대폰이 어두운 모드일 때의 위 막대 -->
+    <color name="koaus_bar">#000000</color>
+    <bool name="koaus_light_bar">false</bool>
+</resources>

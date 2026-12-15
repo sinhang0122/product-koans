@@ -7,12 +7,22 @@
     "errorPath": "offline.html",
     "allowNavigation": [
       "koaus.com.au",
-      "www.koaus.com.au",
-      "koaus-f564c.firebaseapp.com"
+      "www.koaus.com.au"
     ]
   },
   "android": {
     "appendUserAgent": "KoAusApp/1.0",
     "allowMixedContent": false
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": []
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": [
+        "google.com"
+      ]
+    }
   }
 }

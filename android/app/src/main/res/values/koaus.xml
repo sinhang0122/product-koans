@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 12-16a: KoAus 앱 색 — 위 막대(밝은 모드) · 알림 아이콘 색 -->
+    <color name="koaus_bar">#FFFFFF</color>
+    <color name="koaus_notification">#111111</color>
+    <bool name="koaus_light_bar">true</bool>
+</resources>

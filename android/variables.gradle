@@ -13,4 +13,6 @@ ext {
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '14.0.1'
+    // 12-16a: @capacitor-firebase/authentication 의 구글 로그인 부분을 넣는다(앱 전용 구글 로그인)
+    rgcfaIncludeGoogle = true
 }

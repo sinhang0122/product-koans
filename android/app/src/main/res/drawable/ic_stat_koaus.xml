@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 12-16a: 푸시 알림의 작은 아이콘(AndroidManifest 의 default_notification_icon). 둥근 사각형에 K/A 글자가 빠진 모양 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M6.000 2.000H18.000A4.000 4.000 0 0 1 22.000 6.000V18.000A4.000 4.000 0 0 1 18.000 22.000H6.000A4.000 4.000 0 0 1 2.000 18.000V6.000A4.000 4.000 0 0 1 6.000 2.000ZM10.306 14.857H8.719L7.270 12.809 7.109 13.003V14.857H5.894V9.190H7.109V11.117L8.719 9.190H10.306L8.064 11.862ZM13.092 9.190L11.449 15.310H10.234L11.878 9.190ZM15.320 9.190H16.688L18.744 14.857H17.457L17.133 13.967H14.874L14.550 14.857H13.264ZM15.320 12.752H16.688L16.000 10.874Z" />
+</vector>

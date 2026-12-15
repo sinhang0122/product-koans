@@ -20,6 +20,7 @@
 //           호주나라 · 호주바다(ext_ads)는 화면에서 읽는 곳이 아직 없다(규칙에 match 없음) — 지도 핀 · 광고 형식 칸을 만들 때 쓸 본문만 함께 적어 둔다. 전화번호는 ext_vault 에만.
 //           바꿀 때 상대 사이트를 다시 읽지 않는다: full 로 바꾸면 ext_vault 의 본문으로 연다(openVault, 실행마다 OPEN_CAP 건), link 로 바꾸면 화면용 본문 · ext_private 를 지운다(closeVault).
 //           ext_sources.openApplied('full' | 'opening' | 'link')가 어디까지 했는지를 적는다.
+//  - 12-16a: 앱 푸시 — pushToken(callable) · pushOnChat · pushOnMail(Firestore 트리거). 맨 아래 묶음과 push-core.js 참고.
 //  - 12-14b: 유튜브 채널의 새 영상을 홈 영상 칸(videos)으로 — ytSync(3시간마다) · ytAdmin(관리자). 맨 아래 묶음과 yt.js 참고. 키는 Secret Manager 의 YT_API_KEY.
 //  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 GEOCODE_KEY(Geocoding API 전용 키 — 12-15c 부터 Secret Manager 의 것을 extScrape · extAdmin 에 연결. 전에는 functions-ext/.env)가 있을 때만 구글에 묻고 geo_cache 에 저장.
 // ═══════════════════════════════════════════════════════════════════
@@ -1000,6 +1001,98 @@ exports.ytAdmin = onCall({ timeoutSeconds: 120, memory: '256MiB', secrets: [YT_A
     logger.error('[yt] ytAdmin 실패', action || '', String((e && e.message) || e));
     throw new HttpsError('internal', '유튜브 가져오기 오류(' + (action || '?') + '): ' + String((e && e.message) || e).slice(0, 300));
   }
+});
+
+// ════════════════════════════════════════════════════════════════════
+//  12-16a · 앱 푸시(안드로이드 앱 — FCM). 사용자 12-15 "푸시 알림까지 … 허용 누르거나 해야하는 거 제외한 작업들로".
+//  · push_tokens/{토큰 sha256 앞 40자} = { uid, token, platform, ver, sdk, createdAt, updatedAt } — 규칙에 match 가 없어 화면은 읽고 쓸 수 없다.
+//    적고 지우는 것은 pushToken(callable)만: 'set'(로그인 필요 — 마지막으로 로그인한 회원이 그 기기의 주인), 'clear'(토큰을 가진 쪽 — 로그아웃).
+//    한 회원 기기 10대(MAX_DEVICES)까지. 보내다가 '없는 토큰'이 나오면 지운다.
+//  · pushOnChat: 채팅 새 메시지 → 받는 사람의 기기에(대화마다 알림 하나 — tag). 메일(functions/index.js onChatMessageCreated)과 따로 돈다.
+//    받는 쪽이 그 대화를 막았거나(blockedBy) 정지 · 탈퇴 신청 · 탈퇴한 계정이면 보내지 않는다.
+//  · pushOnMail: 조건 알림 메일이 큐(mail_queue)에 들어올 때(방 · 일자리 — 바로/5건/하루 한 번 설정 그대로) 같은 내용을 기기에도.
+//    채팅 메일은 여기서 보내지 않는다(pushOnChat). 메일 큐는 default 코드베이스가 쓰고, 이 함수는 읽기만 한다.
+//  · 알림 글자는 메일과 같다(push-core.js). 로그에는 uid · 내용 · 토큰을 남기지 않는다(건수만).
+//  · 앱에 google-services.json 이 없으면 기기가 토큰을 받지 못해 push_tokens 가 비어 있다 — 그동안 이 함수들은 읽기 한 번으로 끝난다.
+// ════════════════════════════════════════════════════════════════════
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const PUSH = require('./push-core');
+const pushCol = () => db().collection('push_tokens');
+const msOf = v => (v && typeof v.toMillis === 'function' ? v.toMillis() : 0);
+async function pushTokensOf(uid) {
+  const q = await pushCol().where('uid', '==', uid).limit(PUSH.MAX_DEVICES * 3).get();
+  return q.docs.map(s => ({ id: s.id, token: (s.data() || {}).token, at: msOf((s.data() || {}).updatedAt) }))
+    .filter(x => PUSH.tokenOk(x.token)).sort((a, b) => b.at - a.at).slice(0, PUSH.MAX_DEVICES);
+}
+async function pushAccountOk(uid) {
+  if (!uid || typeof uid !== 'string') return false;
+  const s = await db().collection('users').doc(uid).get().catch(() => null);
+  const u = (s && s.exists && s.data()) || {};
+  return !(u.status === 'suspended' || u.deletionStatus === 'scheduled' || u.deletionStatus === 'closed');
+}
+async function pushSend(uid, m) {
+  const list = await pushTokensOf(uid);
+  if (!list.length) return { sent: 0, failed: 0, removed: 0 };
+  const res = await admin.messaging().sendEachForMulticast(PUSH.fcmMessage(list.map(x => x.token), m));
+  let removed = 0;
+  const rs = (res && res.responses) || [];
+  for (let i = 0; i < rs.length; i++) {
+    if (rs[i] && !rs[i].success && PUSH.isDeadToken(rs[i].error && rs[i].error.code)) {
+      await pushCol().doc(list[i].id).delete().catch(() => {});
+      removed++;
+    }
+  }
+  return { sent: (res && res.successCount) || 0, failed: (res && res.failureCount) || 0, removed };
+}
+exports.pushToken = onCall({ timeoutSeconds: 20, memory: '256MiB', maxInstances: 5 }, async (req) => {
+  const d = req.data || {};
+  const token = typeof d.token === 'string' ? d.token : '';
+  if (!PUSH.tokenOk(token)) throw new HttpsError('invalid-argument', '기기 토큰이 올바르지 않습니다.');
+  const ref = pushCol().doc(PUSH.tokenId(token));
+  if (d.op === 'clear') { await ref.delete(); return { ok: true }; }
+  if (d.op !== 'set') throw new HttpsError('invalid-argument', "op 은 'set' · 'clear' 가운데 하나입니다.");
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
+  const cur = await ref.get();
+  const doc = { uid, token, platform: 'android', ver: String(d.ver || '').slice(0, 20), sdk: Math.max(0, Math.min(99, Number(d.sdk) || 0)), updatedAt: TS.now() };
+  if (!cur.exists) doc.createdAt = TS.now();
+  await ref.set(doc, { merge: true });
+  const all = await pushCol().where('uid', '==', uid).limit(PUSH.MAX_DEVICES * 3).get();
+  if (all.size > PUSH.MAX_DEVICES) {
+    const rows = all.docs.map(s => [s.id, msOf((s.data() || {}).updatedAt)]).sort((a, b) => b[1] - a[1]);
+    for (const [id] of rows.slice(PUSH.MAX_DEVICES)) await pushCol().doc(id).delete().catch(() => {});
+  }
+  return { ok: true };
+});
+exports.pushOnChat = onDocumentCreated({ document: 'chats/{chatId}/messages/{msgId}', timeoutSeconds: 30, memory: '256MiB', maxInstances: 3, retry: false }, async (event) => {
+  const m = event.data && event.data.data();
+  if (!m || typeof m.senderUid !== 'string' || !m.senderUid) return;
+  const chatId = event.params.chatId;
+  const cs = await db().collection('chats').doc(chatId).get().catch(() => null);
+  if (!cs || !cs.exists) return;
+  const c = cs.data() || {};
+  const parts = Array.isArray(c.participants) ? c.participants : [];
+  if (!parts.includes(m.senderUid)) return;
+  const to = parts.find(u => u !== m.senderUid);
+  if (!to) return;
+  if (Array.isArray(c.blockedBy) && c.blockedBy.length) return;   // 막힌 대화(어느 쪽이든)에는 보내지 않는다
+  if (!(await pushAccountOk(to))) return;
+  const nick = m.senderUid === c.ownerUid ? (c.ownerNick || '상대방') : (c.inquirerNick || '상대방');
+  const msg = PUSH.chatMessage({ chatId, nick, text: m.text, hasImage: Array.isArray(m.imageUrls) && m.imageUrls.length > 0 });
+  try {
+    const r = await pushSend(to, msg);
+    if (r.sent || r.failed) logger.info('[push] chat', JSON.stringify(r));
+  } catch (e) { logger.warn('[push] chat 실패', String((e && e.code) || (e && e.message) || e).slice(0, 200)); }
+});
+exports.pushOnMail = onDocumentCreated({ document: 'mail_queue/{id}', timeoutSeconds: 30, memory: '256MiB', maxInstances: 3, retry: false }, async (event) => {
+  const d = event.data && event.data.data();
+  const msg = PUSH.mailMessage(d);
+  if (!msg || !d || typeof d.uid !== 'string' || !d.uid) return;
+  if (!(await pushAccountOk(d.uid))) return;
+  try {
+    const r = await pushSend(d.uid, msg);
+    if (r.sent || r.failed) logger.info('[push] ' + d.kind, JSON.stringify(r));
+  } catch (e) { logger.warn('[push] mail 실패', String((e && e.code) || (e && e.message) || e).slice(0, 200)); }
 });
 
 module.exports._internal = { priceOf, genderOf, dayMs, minuteMs, todayStartMs, localPhone, cleanExtId, geoMem };   // 12-15c: geoMem — 시험이 기억해 둔 좌표를 비울 때
