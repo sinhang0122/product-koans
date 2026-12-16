@@ -24,14 +24,14 @@ const firebaseConfig = {
 try { localStorage.removeItem('koaus-dismissed-ads'); } catch (_) {}
 
 // ── 주(state) 타겟팅 — hero-banner.js 와 동일 로직 (성향 주 → ?state= → 없으면 전역) ──
-//   · koaus_state_scores(21일 반감기·min 1.5) 읽기 전용, koaus_state_override 강제, ?state= 폴백.
+//   · koaus_state_scores(21일마다 절반 · 정수 · 기준 1 — hero-banner.js 와 같다) 읽기 전용, koaus_state_override 강제, ?state= 폴백.
 function currentState() {
   try { return (new URLSearchParams(location.search).get('state') || '').toLowerCase(); }
   catch (_) { return ''; }
 }
 const TARGET_STATES = ['nsw', 'vic', 'qld', 'wa', 'sa', 'tas', 'act', 'nt'];
 const SCORE_HALF_LIFE_MS = 21 * 86400000;
-const SCORE_MIN = 1.5;
+const SCORE_MIN = 1;   // 12-16c(사용자 "공지도 기준을 1로 … 히어로배너를 기준으로"): hero-banner.js 와 같은 값
 function dominantState() {
   try {
     const ov = JSON.parse(localStorage.getItem('koaus_state_override') || 'null');
@@ -40,14 +40,13 @@ function dominantState() {
   try {
     const raw = JSON.parse(localStorage.getItem('koaus_state_scores') || '{}') || {};
     const now = Date.now();
-    let best = null, bestVal = 0;
+    let best = null, bestVal = 0, bestLast = 0;
     TARGET_STATES.forEach(s => {
       const e = raw[s];
       if (!e) return;
-      const v = e.last
-        ? (e.score || 0) * Math.pow(0.5, Math.max(0, now - e.last) / SCORE_HALF_LIFE_MS)
-        : (e.score || 0);
-      if (v > bestVal) { bestVal = v; best = s; }
+      // 12-16c(사용자 12-16 "왜 0.99로 줄어 안줄고 그냥 그대로 1점으로" · "지금처럼 그대로 가되 점수는 소수점 안나오게"): 정수 점수 — 21일 동안 그대로, 21일마다 절반(소수점 버림). local-analytics.js 의 적립과 같은 셈
+      const v = Math.floor((Number(e.score) || 0) * (e.last ? Math.pow(0.5, Math.floor(Math.max(0, now - e.last) / SCORE_HALF_LIFE_MS)) : 1));
+      if (v > bestVal || (v > 0 && v === bestVal && (e.last || 0) > bestLast)) { bestVal = v; best = s; bestLast = e.last || 0; }   // 12-16c: 정수라 같은 점수가 생긴다 — 그때는 더 최근에 적힌 주(전에는 덜 줄어든 쪽이 이겼으니 결과가 같다)
     });
     if (best && bestVal >= SCORE_MIN) return best;
   } catch (_) {}

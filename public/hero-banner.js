@@ -248,14 +248,13 @@
     try {
       const raw = JSON.parse(localStorage.getItem('koaus_state_scores') || '{}') || {};
       const now = Date.now();
-      let best = null, bestVal = 0;
+      let best = null, bestVal = 0, bestLast = 0;
       TARGET_STATES.forEach(s => {
         const e = raw[s];
         if (!e) return;
-        const v = e.last
-          ? (e.score || 0) * Math.pow(0.5, Math.max(0, now - e.last) / SCORE_HALF_LIFE_MS)
-          : (e.score || 0);
-        if (v > bestVal) { bestVal = v; best = s; }
+        // 12-16c(사용자 12-16 "왜 0.99로 줄어 안줄고 그냥 그대로 1점으로" · "지금처럼 그대로 가되 점수는 소수점 안나오게"): 정수 점수 — 21일 동안 그대로, 21일마다 절반(소수점 버림). local-analytics.js 의 적립과 같은 셈
+        const v = Math.floor((Number(e.score) || 0) * (e.last ? Math.pow(0.5, Math.floor(Math.max(0, now - e.last) / SCORE_HALF_LIFE_MS)) : 1));
+        if (v > bestVal || (v > 0 && v === bestVal && (e.last || 0) > bestLast)) { bestVal = v; best = s; bestLast = e.last || 0; }   // 12-16c: 정수라 같은 점수가 생긴다 — 그때는 더 최근에 적힌 주(전에는 덜 줄어든 쪽이 이겼으니 결과가 같다)
       });
       if (best && bestVal >= SCORE_MIN) return best;
     } catch (_) {}

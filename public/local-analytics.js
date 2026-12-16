@@ -95,9 +95,10 @@
       const parsed = raw ? JSON.parse(raw) : {};
       const scores = (parsed && typeof parsed === 'object') ? parsed : {};
       const cur = scores[state] || { score: 0, last: 0 };
-      const decayed = cur.last
-        ? (cur.score || 0) * Math.pow(0.5, Math.max(0, now - cur.last) / SCORE_HALF_LIFE_MS)
-        : (cur.score || 0);
+      // 12-16c(사용자 12-16 "왜 0.99로 줄어 안줄고 그냥 그대로 1점으로" · "지금처럼 그대로 가되 점수는 소수점 안나오게"): 점수는 언제나 정수.
+      //   전에는 시간이 흐르는 만큼 조금씩 줄어(21일에 절반) 1점이 적히자마자 0.99…가 되고, 기준 1점에 못 미쳐 다음 화면부터 빠졌다.
+      //   이제 21일 동안은 그대로 두고, 21일이 지날 때마다 절반으로(소수점은 버린다: 1 → 0, 5 → 2 → 1 → 0). hero-banner.js · marquee.js 의 읽는 셈과 같아야 한다.
+      const decayed = Math.floor((Number(cur.score) || 0) * (cur.last ? Math.pow(0.5, Math.floor(Math.max(0, now - cur.last) / SCORE_HALF_LIFE_MS)) : 1));
       scores[state] = { score: decayed + 1, last: now };
       localStorage.setItem(SCORE_KEY, JSON.stringify(scores));
     } catch (_) {}
