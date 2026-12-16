@@ -73,6 +73,7 @@
   <script src="koaus-dedupe.js" defer></script>
   <script src="koaus-state.js" defer></script>
   <script src="koaus-map-cluster.js" defer></script>
+  <script src="koaus-listing-privacy.js" defer></script>   <!-- 12-16b: 지도 핀 그림(pricePinSvg) — 쉐어 · 렌트와 같은 핀 -->
   <script src="koaus-url-guard.js" defer></script>
   <script src="koaus-report.js" defer></script>
   <script src="koaus-chat-ticket.js?v=1119a" defer></script>   <!-- 11-19 채팅 안전: 새 대화 24시간에 Living 50 · Job 50(표). 규칙과 짝 — 같이 바꾸면 v 를 올린다 -->
@@ -1137,6 +1138,7 @@
     function copyAddress(addr) { copyText(addr, '주소가 복사되었습니다:\n' + addr); }
 
     function openDetail(id) {
+      try { markVisited(id); } catch (_) {}   // 12-16b: 지도 핀의 '읽은 글' 표시(쉐어와 같다)
       try { const _ad = window.koausExt && window.koausExt.byId && window.koausExt.byId[String(id)]; if (_ad && _ad.adOnly) { window.koausExt.go(String(id)); return; } } catch (_) {}   // 12-15c: 지도 핀 전용 글(목록에 없는 글)은 원문으로
       const posts = loadPosts();
       let p = posts.find(x => String(x.id) === String(id));
@@ -1895,11 +1897,36 @@
       jobsMap.addListener('dragend',      _showAsb);
       jobsMap.addListener('zoom_changed', _showAsb);
     };
+    // 12-16b(사용자 12-15 "핀모양이 다르거든? 쉐어가 기준이야 … 눌러서 확인하면 색달라지고 하는 디테일도 싹 다"): 구인 지도 핀을 쉐어와 같게.
+    //   · 전에는 핀 그림을 넘기지 않아 구글의 빨간 기본 핀이었다. 이제 쉐어와 같은 글자 핀(koausListingPrivacy.pricePinSvg): 안 읽은 글 = 검정 바탕 · 흰 글자, 읽은 글 = 흰 바탕 · 검정 테두리.
+    //   · 글자: 시급 '$28 p/h' · 연봉 '$70k p/y'(쉐어의 '$240 p/w' 꼴). 급여를 적지 않은 글 · 협의 · 가져온 글(급여 칸이 없다)은 쉐어의 '가격 없는 글'과 같은 점.
+    //   · 읽음 기록은 쉐어 · 렌트와 같은 칸(localStorage 'koaus_visited_posts', 최근 500건) — 지도에서 누르든 목록에서 열든 상세를 열면 읽은 글이다.
+    const VISITED_KEY = 'koaus_visited_posts';
+    function visitedIds() { try { return JSON.parse(localStorage.getItem(VISITED_KEY) || '[]'); } catch (_) { return []; } }
+    function isVisited(id) { return visitedIds().includes(String(id)); }
+    function markVisited(id) {
+      const arr = visitedIds(); const s = String(id);
+      if (!arr.includes(s)) { arr.push(s); try { localStorage.setItem(VISITED_KEY, JSON.stringify(arr.slice(-500))); } catch (_) {} }
+    }
+    function jobPinText(p) {
+      const n = Number(p && p.payAmount);
+      if (!p || p.ext || p.adOnly || !Number.isFinite(n) || n <= 0) return '';
+      if (p.payUnit === 'hour') return '$' + (Math.round(n * 100) / 100) + ' p/h';
+      if (p.payUnit === 'year') return '$' + (n >= 1000 ? Math.round(n / 1000) + 'k' : Math.round(n)) + ' p/y';
+      return '';
+    }
+    function markerIcon(p) {
+      const v = isVisited(p && p.id);
+      const txt = jobPinText(p);
+      const LP = window.koausListingPrivacy;
+      if (txt && LP && LP.pricePinSvg) { const ic = LP.pricePinSvg(txt, v); if (ic) return ic; }
+      return { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: v ? '#ffffff' : '#000000', fillOpacity: 1, strokeColor: v ? '#000000' : '#ffffff', strokeWeight: 2 };
+    }
     function updateMapMarkers() {
       if (!jobsMap || !window.google) return;
       jobsMarkers.forEach(m => m.setMap(null));
       jobsMarkers = [];
-      // 지시 3/10 — 글쓰기 임시(검정) 마커도 같이 제거 → 최종 빨간 마커와 중복 노출 방지
+      // 지시 3/10 — 글쓰기 임시(검정) 마커도 같이 제거 → 최종 마커와 중복 노출 방지
       if (pendingMarker) { pendingMarker.setMap(null); pendingMarker = null; }
       // List/Map 동기화 — 검색 키워드도 적용
       let filtered = applyJobsSearchKw(applyFilters(loadPosts()));
@@ -1933,7 +1960,8 @@
           posts: filtered, markers: jobsMarkers,
           buildCardHtml,
           skipInfoWindowOnSingle: true,   // B-2 (배치) — 미리보기 카드 제거
-          onSingleClick: p => { try { openDetail(p.id); } catch (e) { console.warn('[jobs] map → openDetail 실패', e); } },
+          markerIcon: p => markerIcon(p),   // 12-16b: 쉐어와 같은 핀
+          onSingleClick: p => { markVisited(p.id); try { openDetail(p.id); } catch (e) { console.warn('[jobs] map → openDetail 실패', e); } },
         });
       }
     }
