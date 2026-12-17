@@ -22,8 +22,8 @@
 
   /* ── 현재 보드 타이틀 (헤더 1행 표기 — Map View 보유 8개 전부) ── */
   var PAGE_META = {
-    accom:       ['', '쉐어'],
-    rent:        ['', '렌트'],
+    accom:       ['', '리빙'],   /* 12-17e: 쉐어 + 렌트 = 리빙(이 머리줄은 모바일 지도 보기에서만 나온다) */
+    rent:        ['', '리빙'],
     jobs:        ['', '구인구직'],
     auto:        ['', '중고차판매'],
     restaurants: ['', '맛집'],
@@ -34,8 +34,8 @@
   /* ── 아코디언 항목 (섹션 이동) — Life = 맛집·뷰티·병원·기술자 통합 섹션(예정),
         출시 전 잠금: 진입 차단 + 준비 중 토스트 ── */
   var ITEMS = [
-    { id: 'accom', ico: '', label: '쉐어' },
-    { id: 'rent',  ico: '', label: '렌트' },
+    { id: 'accom', ico: '', label: '리빙', also: 'rent' },   /* 12-17e: 렌트는 리빙 안의 [렌트] 칸으로 — 항목은 지우지 않고 숨긴다 */
+    { id: 'rent',  ico: '', label: '렌트', hidden: true },
     { id: 'jobs',  ico: '', label: '구인구직' },
     /* 11-26a(사용자 결정): 메뉴에서 숨긴 게시판은 이 목록에서도 숨긴다 — 지우지 않고 hidden: true 만 붙였다(되살리려면 그 값만 지운다) */
     { id: 'auto',  ico: '', label: '중고차판매', extra: 'category=used', hidden: true },
@@ -228,7 +228,7 @@
     drop.hidden = true;
     ITEMS.forEach(function (b) {
       if (b.hidden) return;   /* 11-26a: 숨긴 항목은 만들지 않는다 */
-      var el, isCur = b.id && b.id === page;
+      var el, isCur = b.id && (b.id === page || b.also === page);
       if (b.locked) {
         /* Life(맛집·뷰티·병원·기술자 통합 섹션) — 출시 전 진입 차단: 준비 중 토스트 + GA 수요 측정 */
         el = document.createElement('button');

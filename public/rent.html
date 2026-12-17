@@ -27,6 +27,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="koaus-v2.css?v=1215b" />   <!-- 12-15a: 목록 화면 새 모양(모바일) — style.css 뒤에 실어 덮어쓴다 -->
+  <script src="koaus-living.js?v=1217e"></script>   <!-- 12-17e: 리빙 통합(쉐어 + 렌트, 모바일만) — 종류 줄 · 렌트 남색 · 글쓰기의 종류 고르기. 첫 그림 전에 실려야 해서 defer 를 쓰지 않는다 -->
   <style>
     /* InfoWindow 기본 닫기 헤더 숨김 — 자체 .iw-close ✕가 대신함 (세로 압축) */
     .gm-style-iw-chr { display: none; }
@@ -685,11 +686,11 @@
             <label class="write-label" for="wPropType">주거 형태 Property</label>
             <select class="write-input" id="wPropType">
               <option value="">선택 안 함</option>
-              <option value="house">House</option>
-              <option value="apartment">Apartment</option>
-              <option value="townhouse">Townhouse</option>
-              <option value="villa">Villa</option>
-              <option value="unit">Unit</option>
+              <option value="house">하우스</option>
+              <option value="apartment">아파트</option>
+              <option value="townhouse">타운하우스</option>
+              <option value="villa">빌라</option>
+              <option value="unit">유닛</option>
             </select>
           </div>
 
@@ -1132,7 +1133,9 @@
     function updateBoardTitle() {
       const board = '렌트';
       // 11-27a(사용자 지시 — 쉐어와 같게): 제목은 게시판 이름(+ 탭 이름)뿐 — 주 · 지역 이름을 넣지 않는다
-      document.getElementById('boardTitle').textContent = `${board} ${MODE_LABELS[activeMode]}`;
+      try { if (window.koausLiving) window.koausLiving.mount(); } catch (_) {}   // 12-17e: 종류 줄 [전체 · 쉐어 · 렌트]
+      const _liv = !!(window.koausLiving && window.koausLiving.on());   // 12-17e: 모바일에서는 제목이 '리빙'(쉐어 + 렌트) — 올리기 · 구하기는 아래 탭이 알린다
+      document.getElementById('boardTitle').textContent = _liv ? '리빙' : `${board} ${MODE_LABELS[activeMode]}`;
       document.getElementById('boardSubtitle').textContent = `${board} ${MODE_LABELS[activeMode]} 게시판`;
     }
 
@@ -1300,6 +1303,7 @@
       wireAutocomplete('wAddress'); // 주소 자동완성 바인딩
       window.pendingPhotoFiles = []; if (typeof renderPhotoThumbs === 'function') renderPhotoThumbs();
       applyDuplicateData();         // ?duplicate=1 진입 시 원본 데이터 prefill (이미지 제외)
+      try { if (window.koausLiving) window.koausLiving.onWriteOpen(false); } catch (_) {}   // 12-17e: 맨 위 [쉐어 | 렌트] 고르기
       writeOverlay.classList.add('open');
       document.body.style.overflow = 'hidden';
     }
@@ -1380,6 +1384,7 @@
       setWriteMode('edit');
       applyWriteModeUI();
       document.getElementById('detailOverlay').classList.remove('open');
+      try { if (window.koausLiving) window.koausLiving.onWriteOpen(true); } catch (_) {}   // 12-17e: 고칠 때는 종류를 바꿀 수 없다
       writeOverlay.classList.add('open');
       document.body.style.overflow = 'hidden';
     }
@@ -1704,7 +1709,7 @@
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
     function propTypeLabel(t) {
-      return { house:'House', apartment:'Apartment', townhouse:'Townhouse', villa:'Villa', unit:'Unit' }[t] || 'Property';
+      return { house:'하우스', apartment:'아파트', townhouse:'타운하우스', villa:'빌라', unit:'유닛' }[t] || '집';   // 12-17e: 한글 이름(상세 필터의 이름과 같게). 저장되는 값은 그대로
     }
     const MINSTAY_LABELS = { '1w':'1주', '2w':'2주', '4w':'4주(1개월)', '2m':'2개월', '3m':'3개월', '6m':'6개월', '12m':'1년 이상' };
     // 주소 문자열 → Suburb 만 추출 (koaus-listing-privacy.js redactAddress 1순위 정규식과 동일 패턴)
@@ -1892,6 +1897,7 @@
     //   가져온 글의 카드는 koaus-ext.js 가 같은 모양(.accom-card-date)으로 적는다 — 그쪽은 원래 사이트에 올라온 날(p.date)이다.
     function koausCardDate(p) { var t = koausPostTs(p); if (!(t > 0)) return (p && typeof p.date === 'string') ? p.date : ''; var d = new Date(t); return ('0' + (d.getMonth() + 1)).slice(-2) + '/' + ('0' + d.getDate()).slice(-2); }
     document.addEventListener('koaus-admin-ready', () => { try { renderAll(); } catch (_) {} }); // admin claim 확정 후 카드 admin 버튼 재렌더
+    window.addEventListener('koaus-living-change', () => { try { updateBoardTitle(); renderAll(); } catch (_) {} });   // 12-17e
     function renderAll() {
       try { if (window.koausArea) { if (_areaOn()) window.koausArea.touch('rent'); else window.koausArea.refresh(); } } catch (_) {}   // 11-27a: 지역을 보는 중이면 '마지막으로 본 때'를 지금으로, 아니면 이어 보기 카드의 "새 글 N건"을 다시 센다
       try { if (window.koausPriceRange) window.koausPriceRange.touch(); } catch (_) {}   // 11-28b: 상세 필터 창이 열려 있으면 가격대 막대그래프를 다시 센다(글은 화면이 뜬 뒤에 서버에서 들어온다)
@@ -1911,7 +1917,11 @@
     // 11-28b(사용자 결정 "모든 글에 적기"): 카드의 가격 옆에 동네 이름을 글자로 적는다 — 사진이 있든 없든(다른 사이트에서 가져온 글과 같은 모양).
     //   10-19 의 '전국 통합 목록: 카드에는 주만, 동네명 숨김'을 바꾼 것이다. 카드에 나오는 것은 extractSuburb(주소) — 'Suburb STATE 우편번호' 앞의 글자 덩어리다. 번지(숫자)는 나오지 않는다. 주소 비공개(기본값)인 글은 저장된 주소가 이미 동네까지라 동네 이름만 나온다.
     const CARD_SHOW_SUBURB = true;
-    function buildRentListCard(p) {
+    function buildRentListCard(p) {   // 12-17e: '렌트' 꼬리표 + 옅은 남색 면(모바일)
+      const h = _buildRentListCard0(p);
+      return window.koausLiving ? window.koausLiving.decorate(h, p) : h;
+    }
+    function _buildRentListCard0(p) {
       if (p && p.ext && window.koausExt) return window.koausExt.cardHtml(p, { board: 'rent' });   // 11-05: 외부 글은 출처 카드
       const saved  = isSaved(p.id);
       const isFind = (p.mode || 'offer') === 'find';
@@ -1923,7 +1933,7 @@
       const _subb = extractSuburb(p.address);  // 카드 위치(CARD_SHOW_SUBURB 일 때). 11-28a: 사진 없는 글의 그림 칸(핀 + 동네 이름)은 없앴다
       // 카드·사진은 공개·비공개 모두 동네(suburb)만 노출 — 도로명/번지 차단.
       //   전체 주소는 공개 매물 상세 페이지에서만 노출(비공개 상세는 redact).
-      const sub = _subb;   // 11-28b: 동네 이름만(전에는 '구하기' 글이면 본문을 넣게 돼 있었다 — 그때는 CARD_SHOW_SUBURB 가 꺼져 있어 보이지 않았다)
+      const sub = window.koausLiving ? window.koausLiving.rentSub(_subb, p) : _subb;   // 12-17e: 모바일에서는 방 수 · 욕실 · 주차도 //  11-28b: 동네 이름만(전에는 '구하기' 글이면 본문을 넣게 돼 있었다 — 그때는 CARD_SHOW_SUBURB 가 꺼져 있어 보이지 않았다)
       // 11-28a(사용자 지시): 사진이 없는 글은 그림 칸을 두지 않는다 — 제목 · 가격 줄만(카드에 .no-thumb). 사진을 등록한 글만 사진이 보인다.
       //   전에는 사진이 없으면 그 자리에 그림을 그려 넣었다(핀 + 동네 이름, 동네를 모르면 사진기). 동네 이름은 그 그림 안에만 있었으므로 같이 빠진다
       //   (11-28b: 그래서 동네 이름은 가격 옆에 글자로 적는다 — CARD_SHOW_SUBURB, 사진 있는 글도 같다). 지도 아래 칸(koausMapDrawer)도 이 카드를 쓴다.
@@ -2472,6 +2482,7 @@
       const id    = isObj ? p.id    : p;
       const price = isObj ? p.price : null;
       const v = isVisited(id);
+      try { const K = window.koausLiving; if (isObj && K && K.pinTone(p) === 'navy') { const ic = K.pinIcon(price > 0 ? ('$' + Math.round(Number(price)) + ' p/w') : '협의', v); if (ic) return ic; } } catch (_) {}   // 12-17e: 렌트 = 남색 핀
       if (window.koausListingPrivacy && window.koausListingPrivacy.pricePinSvg && price > 0) {
         const txt = window.koausListingPrivacy.formatPriceText(price, 'wk');
         return window.koausListingPrivacy.pricePinSvg(txt, v);
@@ -3271,7 +3282,7 @@
 
   <script type="module" src="koaus-pinned.js"></script>
   <script src="hero-banner.js" defer></script>
-  <script src="koaus-map-header.js" defer></script>
+  <script src="koaus-map-header.js?v=1217e" defer></script>
   <script src="koaus-tabbar.js?v=1128b" defer></script>
   <script src="koaus-menu.js" defer></script>
   <script src="koaus-scroll-lock.js" defer></script>
