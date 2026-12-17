@@ -4,6 +4,7 @@
 //  - 사이트 모드(ext_sources.mode):
 //      'full' — 카드를 누르면 KoAus 안 상세창(본문·올린 시각·동네·가격·전화(로그인 회원만)·문자 보내기·원문 보기). 선브리즈번.
 //      'link' — 카드를 누르면 out.html 을 거쳐 원문으로(뒤로가기 한 번에 KoAus 목록).
+//    12-17f: 모바일(768px 이하)의 상세창은 새 모양(renderV2) — 위치(본문에서 읽은 주소 · 지도 · 길찾기) · 소개 · 아래 단추 줄 [전화] [카톡 복사] [문자 보내기]. 컴퓨터 화면은 전과 같다.
 //      'contact'(12-17d, 퀸비전) — 본문은 없다. 전화가 있는 글(hasPhone)은 글 창([문자 보내기] [전화] [원문 보기], 전화번호는 로그인 회원만), 없는 글은 link 처럼 원문으로.
 //  - 데이터: ext_posts(서버 함수가 쓴 것, visible 만 읽힘) 최신 200건 + ext_sources(스위치·모드) + stats/public(숫자판) + ext_private(전화, 로그인 회원만).
 //  - 꺼진 사이트(enabled:false)는 여기서 즉시 뺀다(서버는 다음 수집 때 숨김).
@@ -288,7 +289,43 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
       .kxt-btn.sec{background:transparent;color:var(--text-primary,#111)}
       .kxt-btn.full{flex-basis:100%}
       .kxt-note{font-size:11px;color:var(--text-muted,#666);line-height:1.5;margin-top:8px}
-      .kxt-note a{color:inherit;text-decoration:underline}`;
+      .kxt-note a{color:inherit;text-decoration:underline}
+      /* ── 12-17f: 모바일의 새 상세(.kx2) — 화면 전체 · 옅은 면 · 검정 단추는 아래 줄의 하나 ── */
+      @media(max-width:768px){
+        .kxt-ovl.kx2{align-items:stretch;background:var(--kv2-bg,#fff)}
+        .kxt-box.kx2{max-width:none;max-height:none;height:100%;border-radius:0;padding:env(safe-area-inset-top,0px) 0 0;box-shadow:none;display:flex;flex-direction:column;overflow:hidden;background:var(--kv2-bg,#fff);color:var(--kv2-ink,#111)}
+        .kx2-top{flex:none;display:flex;align-items:center;gap:10px;padding:10px 16px 6px}
+        .kx2-back{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--kv2-fill,#f3f4f6);color:var(--kv2-ink,#111);font-size:24px;line-height:1;font-weight:500;cursor:pointer;padding:0 2px 3px 0}
+        .kx2-src{font-size:12.5px;font-weight:700;color:var(--kv2-sub,#767676);background:var(--kv2-fill,#f3f4f6);border-radius:8px;padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .kx2-scroll{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:6px 16px 28px}
+        .kx2-title{font-size:21px;font-weight:800;line-height:1.32;letter-spacing:-.02em;margin:6px 0 6px;word-break:break-word}
+        .kx2-sub{font-size:13.5px;font-weight:500;color:var(--kv2-sub,#767676)}
+        .kx2-price{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:12px 0 10px}
+        .kx2-price small{font-size:14px;font-weight:500;color:var(--kv2-sub,#767676)}
+        .kx2-price.plain{font-size:17px}
+        .kx2-chips{display:flex;flex-wrap:wrap;gap:6px}
+        .kx2-chips span{background:var(--kv2-fill,#f3f4f6);border-radius:8px;padding:6px 11px;font-size:13px;font-weight:700}
+        .kx2-sec{border-top:1px solid var(--kv2-line,#eee);margin-top:18px;padding-top:16px}
+        .kx2-h{font-size:17px;font-weight:800;margin:0 0 10px}
+        .kx2-addr{display:flex;align-items:center;gap:8px;background:var(--kv2-fill,#f3f4f6);border-radius:12px;padding:12px 14px;font-size:15px;font-weight:700}
+        .kx2-addr > span{flex:1;min-width:0;word-break:break-word}
+        .kx2-copy{flex:none;border:0;border-radius:8px;background:var(--kv2-bg,#fff);color:var(--kv2-sub,#767676);font-size:12.5px;font-weight:700;padding:6px 10px;cursor:pointer}
+        .kx2-hint{font-size:12px;color:var(--kv2-sub,#767676);margin:6px 2px 0}
+        .kx2-map{height:160px;border-radius:14px;overflow:hidden;background:var(--kv2-fill,#f3f4f6);margin-top:10px}
+        .kx2-map[hidden]{display:none}
+        .kx2-mapel{width:100%;height:100%}
+        .kx2-links{display:flex;gap:8px;margin-top:8px}
+        .kx2-link{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:space-between;background:var(--kv2-fill2,#f7f7f8);border-radius:12px;padding:13px 14px;font-size:14.5px;font-weight:700;color:var(--kv2-ink,#111);text-decoration:none}
+        .kx2-body{white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.7}
+        .kx2-body.empty{color:var(--kv2-sub,#767676)}
+        .kx2-small{font-size:12.5px;color:var(--kv2-sub,#767676);line-height:1.6;margin-top:12px}
+        .kx2-small a{color:inherit;text-decoration:underline}
+        .kx2-scroll .kx2-link.orig{margin-top:10px}
+        .kx2-bar{flex:none;display:flex;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--kv2-line,#eee);background:var(--kv2-bg,#fff)}
+        .kx2-btn{flex:1 1 0;min-width:0;height:50px;border:0;border-radius:14px;background:var(--kv2-fill,#f3f4f6);color:var(--kv2-ink,#111);font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap;cursor:pointer;padding:0 6px}
+        .kx2-btn.pri{flex:1.7 1 0;background:var(--kv2-ink,#111);color:var(--kv2-on,#fff)}
+        .kx2-wait{flex:1;align-self:center;font-size:12.5px;color:var(--kv2-sub,#767676)}
+      }`;
     document.head.appendChild(st);
   }
 
@@ -357,6 +394,9 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
     return lines.join('\n');
   }
   function render(p) {
+    const v2 = isV2();   // 12-17f: 모바일은 새 상세(renderV2)
+    try { ovl.classList.toggle('kx2', v2); $('#kxtBox', ovl).classList.toggle('kx2', v2); $('#kxtBox', ovl).onclick = null; } catch (_) {}
+    if (v2) return renderV2(p);
     const box = $('#kxtBox', ovl);
     const meta = [];
     if (BOARD === 'jobs') { if (p.category) meta.push(`<span>${esc(p.category)}</span>`); }
@@ -390,6 +430,151 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
     if (!phone) { box.innerHTML = orig.replace('kxt-btn sec', 'kxt-btn sec full'); return; }
     const sms = 'sms:' + phone + '?&body=' + encodeURIComponent(smsBody(p));
     box.innerHTML = `<a class="kxt-btn" href="${esc(sms)}">문자 보내기</a><a class="kxt-btn sec" href="${esc('tel:' + phone)}" aria-label="전화 걸기">전화</a>${orig.replace('kxt-btn sec', 'kxt-btn sec full')}`;
+  }
+
+  // ══ 12-17f: 모바일의 새 상세(사용자 12-15 시안 — "[전화] [카톡] [문자]" · 본문의 주소를 읽어 위치 줄 · 지도 · 길찾기) ══
+  //   컴퓨터 화면(769px 이상)은 위의 render() 그대로다. 내용(본문 · 전화번호를 보여 주는 조건)은 바꾸지 않았다 — 모양과 순서, 그리고 본문에서 읽어 꺼내 놓는 두 가지뿐이다:
+  //   ① 주소: 본문에 "12 Example St, Sunnybank" 처럼 번지 + 길 이름이 있으면 위치 줄로 꺼내 [복사] · 지도 핀 · 길찾기 · 스트릿뷰를 붙인다. 못 읽으면 동네 이름과 동네 한가운데의 원만.
+  //   ② 카톡 아이디: 본문에 "카톡 abc123" 처럼 적혀 있으면 아래 줄에 [카톡 복사]. 본문에 이미 공개된 글자다(전화번호와 달리 로그인 없이 보인다).
+  //   주소 → 좌표는 구글 지오코더를 글을 열 때 한 번 부르고 기기에 적어 둔다(koaus-ext-geo-v1, 150건). 번지까지 못 찾으면(동네 수준의 답) 원으로 둔다.
+  let mqM = null; try { mqM = window.matchMedia('(max-width:768px)'); } catch (_) { mqM = null; }
+  const isV2 = () => !!(mqM && mqM.matches);
+  const ST_TYPES = 'Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Crescent|Cres|Court|Ct|Place|Pl|Terrace|Tce|Parade|Pde|Boulevard|Blvd|Way|Lane|Ln|Close|Cl|Circuit|Cct|Highway|Hwy|Square|Sq|Grove|Gr|Esplanade|Esp';
+  const ADDR_RE = () => new RegExp('(?:^|[^A-Za-z0-9/])((?:\\d{1,3}[A-Za-z]?\\s*/\\s*)?\\d{1,4}[A-Za-z]?)[ \\t]+((?:[A-Z][A-Za-z\']+[ \\t]+){1,3})(' + ST_TYPES + ')\\b\\.?(?:[ \\t]*,?[ \\t]*([A-Z][A-Za-z]+(?:[ ][A-Z][A-Za-z]+){0,2}))?', 'g');
+  const ADDR_NOT = /^(Bed|Beds|Bedroom|Bedrooms|Bath|Baths|Bathroom|Bathrooms|Room|Rooms|Unit|Units|Min|Mins|Minute|Minutes|Week|Weeks|Month|Months|Day|Days|Car|Cars|Person|People|Share|Master|Single|Double|Level|Floor|Km|Walk|Hour|Hours|Year|Years)$/;   // 길 이름일 수 없는 낱말("2 Bed Unit Close" 같은 글귀를 주소로 읽지 않게). Queen · King · Station 은 길 이름으로 흔해서 넣지 않았다
+  const STATE_RE = /\b(QLD|NSW|VIC|WA|SA|ACT|NT|TAS)\b/g;
+  function findAddress(p) {
+    try {
+      const re = ADDR_RE(), body = String(p.body || '').slice(0, 4000); let m;
+      while ((m = re.exec(body))) {
+        const words = m[2].trim().split(/\s+/);
+        if (words.some(w => ADDR_NOT.test(w))) continue;
+        const street = m[1].replace(/\s+/g, '') + ' ' + words.join(' ') + ' ' + m[3];
+        let sub = String(m[4] || '').replace(STATE_RE, '').replace(/\s+/g, ' ').trim();
+        if (!sub || ADDR_NOT.test(sub.split(' ')[0])) sub = String(p.suburbEn || '').trim();
+        const st = String(p.state || '').toUpperCase();
+        return { street, text: (street + (sub ? ', ' + sub : '') + (st ? ' ' + st : '')).slice(0, 120) };
+      }
+    } catch (_) {}
+    return null;
+  }
+  const KAKAO_NOT = /^(id|talk|kakao|kakaotalk|katalk|open|only|please|plz|text|message|msg|available|call|sms|okay|contact|welcome|https?|www)$/i;
+  function findKakao(p) {
+    try {
+      const m = /(?:카카오톡|카톡|카카오|kakao\s*talk|kakaotalk|kakao|katalk)[ \t]*(아이디|id)?[ \t]*([:：=])?[ \t]*([A-Za-z0-9][A-Za-z0-9._-]{3,19})(?![A-Za-z0-9._-])/i.exec(String(p.body || '').slice(0, 4000));
+      if (!m) return '';
+      const id = m[3];
+      if (/^\d+$/.test(id) || KAKAO_NOT.test(id)) return '';
+      if (!m[1] && !m[2] && !/\d/.test(id)) return '';   // "카톡 only" 같은 낱말은 받지 않는다 — '아이디' · ':' 가 붙었거나 숫자가 섞인 것만
+      return id;
+    } catch (_) { return ''; }
+  }
+  function say(msg) { try { if (window.koausToast && window.koausToast.show) window.koausToast.show(msg, 1800); } catch (_) {} }
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); return true; } catch (_) {}
+    try { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:-999px;top:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return !!ok; } catch (_) { return false; }
+  }
+  const GEO_KEY = 'koaus-ext-geo-v1';
+  function geoGet(id, text) { try { const g = (JSON.parse(localStorage.getItem(GEO_KEY) || '{}') || {})[id]; return (g && g.a === text && typeof g.lat === 'number' && typeof g.lng === 'number') ? { lat: g.lat, lng: g.lng } : null; } catch (_) { return null; } }
+  function geoPut(id, text, c) {
+    try { const m = JSON.parse(localStorage.getItem(GEO_KEY) || '{}') || {}; m[id] = { a: text, lat: c.lat, lng: c.lng, at: Date.now() };
+      const ks = Object.keys(m); if (ks.length > 150) ks.sort((a, b) => (m[a].at || 0) - (m[b].at || 0)).slice(0, ks.length - 150).forEach(k => { delete m[k]; });
+      localStorage.setItem(GEO_KEY, JSON.stringify(m)); } catch (_) {}
+  }
+  function geocodeAddr(text) {
+    return new Promise(res => {
+      try { new google.maps.Geocoder().geocode({ address: text + ', Australia', componentRestrictions: { country: 'AU' } }, (r, st) => {
+        try { if (st === 'OK' && r && r[0] && r[0].geometry && r[0].geometry.location_type !== 'APPROXIMATE') { const l = r[0].geometry.location; res({ lat: l.lat(), lng: l.lng() }); } else res(null); } catch (_) { res(null); } });
+      } catch (_) { res(null); }
+    });
+  }
+  let kxMap = null, kxMapEl = null, kxMarker = null, kxCircle = null;
+  const mapsReady = cb => { try { if (window.google && google.maps && google.maps.Map) cb(); else if (typeof window.whenMapsReady === 'function') window.whenMapsReady(cb); } catch (_) {} };
+  function locSetup(p, addr) {
+    const slot = $('#kx2Map', ovl), sv = $('#kx2Sv', ovl);
+    const sub = (typeof p.lat === 'number' && typeof p.lng === 'number') ? { lat: p.lat, lng: p.lng } : null;
+    const setSv = c => { if (sv && addr) sv.href = c ? ('https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + c.lat + ',' + c.lng) : ('https://www.google.com/maps?q=' + encodeURIComponent(addr.text) + '&layer=c'); };
+    const draw = (c, exact) => mapsReady(() => {
+      try {
+        if (cur !== p || !slot || !slot.isConnected) return;
+        if (!kxMapEl) { kxMapEl = document.createElement('div'); kxMapEl.className = 'kx2-mapel'; }
+        slot.hidden = false; if (kxMapEl.parentNode !== slot) slot.appendChild(kxMapEl);
+        if (!kxMap) kxMap = new google.maps.Map(kxMapEl, { center: c, zoom: exact ? 16 : 13, gestureHandling: 'none', disableDefaultUI: true, clickableIcons: false });
+        else { try { google.maps.event.trigger(kxMap, 'resize'); } catch (_) {} kxMap.setCenter(c); kxMap.setZoom(exact ? 16 : 13); }
+        if (kxMarker) { try { kxMarker.setMap(null); } catch (_) {} kxMarker = null; }
+        if (kxCircle) { try { kxCircle.setMap(null); } catch (_) {} kxCircle = null; }
+        if (exact) kxMarker = new google.maps.Marker({ position: c, map: kxMap, title: addr ? addr.text : '' });
+        else if (window.koausListingPrivacy && window.koausListingPrivacy.drawPrivacyCircle) kxCircle = window.koausListingPrivacy.drawPrivacyCircle(kxMap, c.lat, c.lng, { radius: 600 });
+      } catch (e) { try { console.warn('[koaus-ext] 지도 실패', e); } catch (_) {} }
+    });
+    setSv(null);
+    const saved = addr ? geoGet(p.docId, addr.text) : null;
+    if (saved) { setSv(saved); draw(saved, true); return; }
+    if (sub) draw(sub, false);   // 먼저 동네 한가운데(원) — 주소의 좌표를 알게 되면 핀으로 바꾼다
+    if (addr) mapsReady(async () => { const g = await geocodeAddr(addr.text); if (!g) return; geoPut(p.docId, addr.text, g); if (cur !== p) return; setSv(g); draw(g, true); });
+  }
+  function renderV2(p) {
+    const box = $('#kxtBox', ovl);
+    const st = String(p.state || '').toUpperCase(), where = p.suburbEn || p.suburb || p.zone || p.region || '';
+    const sub = [where, st, p.postedMs ? p.date : ''].filter(Boolean).map(esc).join(' · ');
+    let priceHtml = '';
+    if (BOARD === 'jobs' || p.board === 'jobs') priceHtml = '';
+    else priceHtml = p.price ? `<div class="kx2-price">$${esc(p.price)}<small>/wk</small></div>` : '<div class="kx2-price plain">가격 협의</div>';
+    const chips = [];
+    if (BOARD === 'jobs') { if (p.category) chips.push(p.category); }
+    else { if (p.kind) chips.push(p.kind); if (p.gender) chips.push(p.gender === 'female' ? '여성' : '남성'); if (p.moveIn) chips.push(p.moveIn); }
+    const addr = findAddress(p), kk = findKakao(p);
+    const hasCoord = typeof p.lat === 'number' && typeof p.lng === 'number';
+    let loc = '';
+    if (addr) loc = `<div class="kx2-sec" id="kx2Loc"><h4 class="kx2-h">위치</h4>
+        <div class="kx2-addr"><span id="kx2AddrText">${esc(addr.text)}</span><button type="button" class="kx2-copy" data-kx2-copy="addr">복사</button></div>
+        <div class="kx2-hint">본문에 적힌 주소를 읽은 것입니다</div>
+        <div class="kx2-map" id="kx2Map" hidden></div>
+        <div class="kx2-links"><a class="kx2-link" id="kx2Dir" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(addr.text)}&amp;travelmode=transit">길찾기 <span aria-hidden="true">›</span></a><a class="kx2-link" id="kx2Sv" target="_blank" rel="noopener noreferrer" href="#">스트릿뷰 <span aria-hidden="true">›</span></a></div></div>`;
+    else if (where && hasCoord) loc = `<div class="kx2-sec" id="kx2Loc"><h4 class="kx2-h">위치</h4>
+        <div class="kx2-addr"><span id="kx2AddrText">${esc([where, st].filter(Boolean).join(' · '))}</span></div>
+        <div class="kx2-map" id="kx2Map" hidden></div></div>`;
+    box.innerHTML = `
+      <div class="kx2-top"><button type="button" class="kx2-back" data-kxt-close aria-label="뒤로">‹</button><span class="kx2-src">${esc(p.sourceName)}에서 가져온 글</span></div>
+      <div class="kx2-scroll">
+        <h3 class="kx2-title">${esc(p.title)}</h3>
+        ${sub ? `<div class="kx2-sub">${sub}</div>` : ''}
+        ${priceHtml}
+        ${chips.length ? `<div class="kx2-chips">${chips.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : ''}
+        ${loc}
+        <div class="kx2-sec"><h4 class="kx2-h">소개</h4>
+          <div class="kx2-body${p.body ? '' : ' empty'}">${p.body ? esc(p.body) : '본문은 원문에서 볼 수 있습니다.'}</div>
+          ${p.imageCount ? `<div class="kx2-small">사진 ${esc(p.imageCount)}장은 원문에 있습니다.</div>` : ''}
+          <a class="kx2-link orig" href="out.html?id=${encodeURIComponent(p.docId)}">원문 보기 <span aria-hidden="true">›</span></a>
+          <div class="kx2-small">다른 한인 사이트(${esc(p.sourceName)})에 올라온 글을 KoAus 가 모아 보여 드립니다. 문자·전화는 글쓴이에게 직접 갑니다. 이 글에 문제가 있으면 <a href="contact.html">문의하기</a>로 알려 주십시오.</div>
+        </div>
+      </div>
+      <div class="kx2-bar" id="kxtActions"></div>`;
+    box.onclick = async e => {
+      const b = e.target && e.target.closest ? e.target.closest('[data-kx2-copy]') : null; if (!b) return;
+      const what = b.getAttribute('data-kx2-copy'), val = what === 'addr' ? (addr ? addr.text : '') : (what === 'kakao' ? kk : '');
+      if (!val) return;
+      if (await copyText(val)) say(what === 'addr' ? '주소가 복사되었습니다.' : '카톡 아이디가 복사되었습니다.');
+    };
+    if (loc) locSetup(p, addr);
+    actionsV2(p, kk);
+  }
+  async function actionsV2(p, kk) {
+    const box = $('#kxtActions', ovl); if (!box) return;
+    const kb = kk ? '<button type="button" class="kx2-btn" data-kx2-copy="kakao">카톡 복사</button>' : '';
+    const orig = `<a class="kx2-btn pri" href="out.html?id=${encodeURIComponent(p.docId)}">원문 보기 ›</a>`;
+    const user = window.koausAuth && window.koausAuth.user;
+    if (!p.hasPhone) { box.innerHTML = kb + orig; return; }
+    if (!user) { box.innerHTML = kb + '<button type="button" class="kx2-btn pri" data-kxt-login>로그인하고 연락처 보기</button>'; return; }
+    box.innerHTML = kb + '<span class="kx2-wait">연락처 불러오는 중…</span>';
+    let phone = '';
+    try { const s = await getDoc(doc(db, 'ext_private', p.docId)); phone = s.exists() ? String((s.data() || {}).phone || '') : ''; }
+    catch (e) { console.warn('[koaus-ext] 전화 조회 실패', e); }
+    if (cur !== p) return;
+    phone = phone.replace(/[^\d+]/g, '');
+    if (!phone) { box.innerHTML = kb + orig; return; }
+    const sms = 'sms:' + phone + '?&body=' + encodeURIComponent(smsBody(p));
+    box.innerHTML = `<a class="kx2-btn" href="${esc('tel:' + phone)}" aria-label="전화 걸기">전화</a>${kb}<a class="kx2-btn pri" href="${esc(sms)}">문자 보내기</a>`;
   }
   function openModal(p) {
     mount(); cur = p; render(p);
