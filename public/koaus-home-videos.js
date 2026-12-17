@@ -173,6 +173,11 @@ import { getFirestore, collection, query, where, orderBy, limit, onSnapshot } fr
       '#koausHomeVideos .kv-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px 8px;}' +
       '#koausHomeVideos .kv-title{font-size:15px;font-weight:800;letter-spacing:-.3px;color:var(--text-primary,#111);}' +
       '#koausHomeVideos .kv-hint{font-size:11.5px;font-weight:600;color:var(--text-muted,#8e8e93);}' +
+      '#koausHomeVideos .kv-yt{display:inline-flex;align-items:center;gap:3px;margin:-6px -4px -6px 0;padding:6px 4px;border:0;background:none;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}' +
+      '#koausHomeVideos .kv-caret{transition:transform .15s;}' +
+      '#koausHomeVideos .kv-yt[aria-expanded="true"] .kv-caret{transform:rotate(180deg);}' +
+      '#koausHomeVideos .kv-note{margin:0 2px 10px;padding:10px 12px;border-radius:12px;background:var(--bg-card,#f4f4f4);font-size:12.5px;line-height:1.6;color:var(--text-secondary,#444);word-break:keep-all;}' +
+      '#koausHomeVideos .kv-note[hidden]{display:none;}' +
       '#koausHomeVideos .kv-rail{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;' +
         '-webkit-overflow-scrolling:touch;padding:2px 2px 6px;scrollbar-width:none;}' +
       '#koausHomeVideos .kv-rail::-webkit-scrollbar{display:none;}' +
@@ -285,10 +290,20 @@ import { getFirestore, collection, query, where, orderBy, limit, onSnapshot } fr
     host.innerHTML =
       '<div class="kv-head">' +
         '<span class="kv-title">영상</span>' +
-        '<span class="kv-hint">' + (VIDEOS.length ? '탭하면 전체화면' : '등록은 마이페이지 에서') + '</span>' +
+        (VIDEOS.length
+          // 12-17(사용자 12-16 "*유튜브 공식 플레이어하고 아래 드롭다운 화살표 버튼 눌러서 … 나오는 문구는 …" · "방금 추천 문구 그대로 가자 유튜브 공식 플레이어 재생문구로"): 숨기지 않고 먼저 밝힌다. 문구는 사용자가 정한 그대로
+          ? '<button type="button" class="kv-hint kv-yt" aria-expanded="false" aria-controls="kvYtNote">*유튜브 공식 플레이어로 재생' +
+              '<svg class="kv-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>'
+          : '<span class="kv-hint">등록은 마이페이지 에서</span>') +
       '</div>' +
+      (VIDEOS.length ? '<div class="kv-note" id="kvYtNote" hidden>홈 영상은 유튜브가 제공하는 &#39;공식 연결&#39;로 가져오며, 유튜브 &#39;공식 플레이어&#39;로 재생됩니다. 영상을 복사해 저장하지 않습니다. 조회수는 원래 채널에 쌓이고, KoAus는 영상의 광고 수익을 받지 않습니다.</div>' : '') +
       '<div class="kv-rail">' + tiles + '</div>';
     rail = host.querySelector('.kv-rail');
+    (function () {   // 12-17: '*유튜브 공식 플레이어' 를 누르면 안내 글을 펴고 접는다
+      var b = host.querySelector('.kv-yt'), n = host.querySelector('.kv-note');
+      if (!b || !n) return;
+      b.addEventListener('click', function () { var open = n.hidden; n.hidden = !open; b.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+    })();
     // hq720 미존재(404) → hqdefault 폴백 (인라인 onerror 는 CSP script-src 이슈 — JS 리스너로)
     host.querySelectorAll('.kv-tile img').forEach(function (im) {
       im.addEventListener('error', function () {

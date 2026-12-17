@@ -39,6 +39,33 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
   const api = { board: BOARD, last: {}, raw: {}, ads: {}, adsRaw: {}, byId: Object.create(null), sources: {}, stats: null, ready: null };   // 12-15c: ads — 광고 형식 사이트의 글(지도 핀 전용)   // 11-15: byId 는 프로토타입 없는 객체(id 'constructor' 같은 값으로 속이지 못하게)
   const modeOf = src => ((api.sources[src] || {}).mode === 'full' ? 'full' : 'link');
 
+  // ── 12-17(사용자 "우리 기기에 저장된 거랑 다 같이 동시에 바로 보여졌으면 좋겠어 딜레이 없이") ─────────────
+  //   전에는 가져온 글이 서버를 세 번 차례로 읽은 뒤에야(ext_sources → stats → ext_posts) 나왔다 — 우리 글보다 2초쯤 늦었다.
+  //   ① 화면이 기기에 저장해 둔 목록(koaus-<board>-posts — 우리 글과 가져온 글이 함께 들어 있다)에서 가져온 글을 꺼내 처음 값으로 쓴다.
+  //      화면은 그 저장본으로 첫 그림을 그리므로, 우리 글과 가져온 글이 같이 나온다. 새로 받은 목록이 오면 통째로 바꾼다(emit).
+  //   ② 사이트 설정(켜짐 · 방식)도 지난번 값을 먼저 쓴다 — 없으면 저장본의 글을 눌렀을 때 글 창 대신 원문으로 가 버린다.
+  //   저장본을 믿는 범위: 우리 글 문서(_fsDocId 가 있다)는 받지 않는다 · id 는 'ext_' + docId 여야 한다 · 원문 주소(outUrl)는 여기서 다시 만든다.
+  //   내린 글: 그 기기의 저장본에는 새 목록이 올 때까지(보통 1~2초) 남는다 — 전화번호는 저장본에 없다(ext_private 는 누를 때 읽는다).
+  const STORE_OF = { accom: 'koaus-accom-posts', rent: 'koaus-rent-posts', jobs: 'koaus-jobs-posts' };
+  const SRC_KEY = 'koaus-ext-sources-v1';
+  function seedSaved(board) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SRC_KEY) || 'null');
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) { const out = {}; Object.keys(raw).slice(0, 20).forEach(k => { const v = raw[k] || {}; out[k] = { id: k, enabled: v.enabled !== false, mode: v.mode === 'full' ? 'full' : 'link' }; }); api.sources = out; }
+    } catch (_) {}
+    try {
+      const key = STORE_OF[board]; if (!key) return;
+      const cur = JSON.parse(localStorage.getItem(key) || '[]');
+      const list = (Array.isArray(cur) ? cur : [])
+        .filter(p => p && p.ext === true && !p._fsDocId && !p.adOnly && typeof p.docId === 'string' && p.docId && p.id === 'ext_' + p.docId)
+        .slice(0, LIMIT)
+        .map(p => Object.assign({}, p, { outUrl: 'out.html?id=' + encodeURIComponent(p.docId) }));
+      if (!list.length) return;
+      list.forEach(p => { api.byId[p.id] = p; });
+      api.raw[board] = list; api.last[board] = filterOn(list); api.seeded = board;
+    } catch (_) {}
+  }
+
 
   // ── 12-11a: 가져온 글을 필터에 연결 ─────────────────────────────────────────────
   //   가져온 글에는 KoAus 글의 고르는 칸(방 형태 · 숙박 기간 · 근무 형태 · 급여 · 세컨/써드)이 없다. 전에는 그 필터를 고르면 가져온 글이 통째로 빠졌다.
@@ -148,6 +175,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
       const snap = await getDocs(query(collection(db, 'ext_sources'), limit(20)));
       const out = {}; snap.forEach(d => { out[d.id] = Object.assign({ id: d.id }, d.data() || {}); });
       api.sources = out;
+      try { const keep = {}; Object.keys(out).forEach(k => { keep[k] = { enabled: out[k].enabled !== false, mode: out[k].mode === 'full' ? 'full' : 'link' }; }); localStorage.setItem(SRC_KEY, JSON.stringify(keep)); } catch (_) {}   // 12-17
     } catch (e) { console.warn('[koaus-ext] sources 실패', e); }
     return api.sources;
   }
@@ -158,15 +186,17 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
     try { window.dispatchEvent(new CustomEvent('koaus:ext-stats', { detail: { stats: api.stats } })); } catch (_) {}
     return api.stats;
   }
-  async function load(board) {
+  async function load(board, wait) {
     board = board || BOARD;
     if (!db || !board) return [];
-    let posts = [];
+    let posts = null;
     try {
       const snap = await getDocs(query(collection(db, 'ext_posts'), where('board', '==', board), where('visible', '==', true), orderBy('postedAt', 'desc'), limit(LIMIT)));
       posts = snap.docs.map(mapDoc);
     } catch (e) { console.warn('[koaus-ext] posts 실패', e); }
-    api.raw[board] = posts;
+    if (wait) { try { await wait; } catch (_) {} }   // 12-17: 사이트 설정(꺼 둔 사이트)을 알고 나서 내보낸다 — 읽기는 동시에 시작했다
+    if (posts) api.raw[board] = posts;               // 12-17: 못 읽었으면(통신 끊김) 저장본을 그대로 둔다 — 우리 글과 같은 취급
+    else if (!api.raw[board]) api.raw[board] = [];
     emit(board);
     return api.last[board];
   }
@@ -180,20 +210,40 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
   //   결과는 api.ads[board] + 'koaus:ext-ads' 이벤트. 글마다 adOnly:true — 누르면 open() 이 KoAus 상세창을 열지 않고 out.html 을 거쳐 원문으로 보낸다(사이트의 방식 설정과 상관없이).
   //   주소는 그 사이트의 것만 받는다(AD_HOME). 꺼 둔 사이트의 글은 filterOn 이 뺀다.
   const AD_HOME = { hojunara: 'https://hojunara.com/', hojubada: 'https://hojubada.com/' };
+  // 12-17: 지도 핀 전용 글도 지난번에 받은 것을 먼저 쓴다(지도 보기에서 새로고침하면 핀이 한참 뒤에 나왔다 — 읽기 네 번이 차례로 끝난 뒤였다).
+  //   기기에 두는 것: 핀 · 지도 아래 카드에 쓰는 값(본문 없음). 7일이 지난 저장본은 쓰지 않는다. 받는 조건은 서버에서 읽을 때와 같다(좌표 · 그 사이트의 주소).
+  const ADS_KEY = b => 'koaus-ext-ads-v1:' + b, ADS_KEEP_MS = 7 * 86400000;
+  const adOk = p => !!p && typeof p.lat === 'number' && typeof p.lng === 'number' && !!AD_HOME[p.source] && String(p.extUrl).indexOf(AD_HOME[p.source]) === 0;
+  function seedAds(board) {
+    try {
+      if (api.adsRaw[board]) return;
+      const raw = JSON.parse(localStorage.getItem(ADS_KEY(board)) || 'null');
+      if (!raw || !Array.isArray(raw.posts) || !(Date.now() - Number(raw.at) < ADS_KEEP_MS)) return;
+      const list = raw.posts.filter(p => p && p.ext === true && p.adOnly === true && !p._fsDocId && typeof p.docId === 'string' && p.docId && p.id === 'ext_' + p.docId && adOk(p)).slice(0, LIMIT)
+        .map(p => Object.assign({}, p, { body: '', hasDetail: false, hasPhone: false, outUrl: 'out.html?id=' + encodeURIComponent(p.docId) }));
+      if (!list.length) return;
+      list.forEach(p => { api.byId[p.id] = p; });
+      api.adsRaw[board] = list; api.ads[board] = filterOn(list);
+    } catch (_) {}
+  }
+  function saveAds(board, posts) { try { localStorage.setItem(ADS_KEY(board), JSON.stringify({ at: Date.now(), posts })); } catch (_) {} }
   const adsAsked = {};
   async function loadAds(board) {
     board = board || BOARD;
     if (!db || !board) return [];
     if (adsAsked[board]) return adsAsked[board];
+    seedAds(board);   // 12-17: 저장본을 먼저(이 줄은 기다리지 않고 끝난다 — 부른 쪽이 곧바로 api.ads 를 읽는다)
     adsAsked[board] = (async () => {
-      let posts = [];
+      let posts = null;
       try {
-        try { await api.ready; } catch (_) {}
-        const snap = await getDocs(query(collection(db, 'ext_ads'), where('board', '==', board), where('visible', '==', true), where('hasGeo', '==', true), orderBy('postedAt', 'desc'), limit(LIMIT)));
+        const asked = getDocs(query(collection(db, 'ext_ads'), where('board', '==', board), where('visible', '==', true), where('hasGeo', '==', true), orderBy('postedAt', 'desc'), limit(LIMIT))).then(s => ({ s }), e => ({ e }));   // 12-17: 읽기는 바로 시작하고, 사이트 설정(꺼 둔 사이트)만 기다린다
+        try { await (api.srcReady || api.ready); } catch (_) {}
+        const got = await asked; if (got.e) throw got.e; const snap = got.s;
         posts = snap.docs.map(d => { const p = mapDoc(d); p.adOnly = true; p.body = ''; p.hasDetail = false; p.hasPhone = false; return p; })
           .filter(p => { const ok = typeof p.lat === 'number' && typeof p.lng === 'number' && !!AD_HOME[p.source] && String(p.extUrl).indexOf(AD_HOME[p.source]) === 0; if (!ok) delete api.byId[p.id]; return ok; });
       } catch (e) { console.warn('[koaus-ext] 지도 핀 글 실패', e); }
-      api.adsRaw[board] = posts; api.ads[board] = filterOn(posts);
+      if (posts) { api.adsRaw[board] = posts; saveAds(board, posts); } else if (!api.adsRaw[board]) api.adsRaw[board] = [];   // 12-17: 못 읽었으면 저장본을 그대로 둔다
+      api.ads[board] = filterOn(api.adsRaw[board]);
       try { window.dispatchEvent(new CustomEvent('koaus:ext-ads', { detail: { board, posts: api.ads[board] } })); } catch (_) {}
       return api.ads[board];
     })();
@@ -337,7 +387,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
     phone = phone.replace(/[^\d+]/g, '');
     if (!phone) { box.innerHTML = orig.replace('kxt-btn sec', 'kxt-btn sec full'); return; }
     const sms = 'sms:' + phone + '?&body=' + encodeURIComponent(smsBody(p));
-    box.innerHTML = `<a class="kxt-btn" href="${esc(sms)}">문자 보내기</a><a class="kxt-btn sec" href="${esc('tel:' + phone)}">전화 ${esc(phone)}</a>${orig.replace('kxt-btn sec', 'kxt-btn sec full')}`;
+    box.innerHTML = `<a class="kxt-btn" href="${esc(sms)}">문자 보내기</a><a class="kxt-btn sec" href="${esc('tel:' + phone)}" aria-label="전화 걸기">전화</a>${orig.replace('kxt-btn sec', 'kxt-btn sec full')}`;
   }
   function openModal(p) {
     mount(); cur = p; render(p);
@@ -377,9 +427,12 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
 
   Object.assign(api, { load, loadAds, loadSources, loadStats, cardHtml, open, go, close, injectCss, modeOf, importDone });
   window.koausExt = api;
+  if (BOARD) seedSaved(BOARD);   // 12-17: 저장본의 가져온 글을 처음 값으로(화면 모듈이 koausExt.last 를 읽기 전에)
   api.ready = (async () => {
-    await loadSources(); await loadStats();
-    if (BOARD) await load(BOARD);
+    const sp = loadSources(), tp = loadStats();   // 12-17: 차례로 읽지 않고 동시에 시작한다
+    api.srcReady = sp;
+    if (BOARD) await load(BOARD, sp);
+    await sp; await tp;
     // 딥링크 ?id=ext_… — 페이지의 자체 딥링크는 ext 글을 못 찾으므로 여기서 연다
     try { const id = new URLSearchParams(location.search).get('id'); if (id && id.startsWith('ext_')) setTimeout(() => { if (!(ovl && ovl.classList.contains('open'))) open(id); }, 300); } catch (_) {}
   })();

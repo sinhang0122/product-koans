@@ -26,3 +26,6 @@ docs/old-sessions/
 
 # Cowork 세션 산출물(보고서·스냅샷) — 커밋 금지
 Claude outputs/
+
+# 12-17: 안드로이드 앱의 Firebase 설정 파일 — 이 컴퓨터에서 받은 것(저장소에 넣지 않는다)
+android/app/google-services.json

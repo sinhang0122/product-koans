@@ -101,7 +101,7 @@
   <script src="koaus-v2.js?v=1215b" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
-  <script type="module" src="koaus-ext.js?v=1215c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
+  <script type="module" src="koaus-ext.js?v=1217b"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
 </head>
 <body>
 
@@ -3132,6 +3132,9 @@
       // ─── 사용자 글 (rent_posts) + admin (services) 통합 캐시 ───
       let _rentFsCache    = [];   // 실시간 윈도우 (최신 20건)
       let _rentAdminCache = [];
+      // 12-17: 저장본의 우리 글(첫 실시간 값이 오기 전까지만 쓴다 — 위 지우기 뒤라 _fsDocId 있는 글만 남아 있다)
+      let _rentGot = false, _rentAdminGot = false, _rentSaved = [];
+      try { _rentSaved = (JSON.parse(localStorage.getItem(STORE) || '[]') || []).filter(p => p && p._fsDocId); } catch (_) { _rentSaved = []; }
       // ── 하이브리드 페이지네이션 캐시 ──
       let _rentOverflow   = [];   // 실시간 윈도우에서 밀려난 글 보존 (세션 한정, 비실시간)
       let _rentOlder      = [];   // startAfter 커서로 추가 조회한 더 옛 글 (비실시간)
@@ -3144,12 +3147,13 @@
       function _rentMergeAndPersist() {
         // admin 글 먼저(기존 표시 순서 유지) + 사용자 글은 _fsDocId dedupe(실시간 우선) 후 최신순
         const seen = new Set();
-        const users = [..._rentFsCache, ..._rentOverflow, ..._rentOlder].filter(p => {
+        // 12-17: 첫 실시간 값이 오기 전에 합치면(가져온 글 · 운영자 글이 먼저 도착) 우리 글이 잠깐 사라졌다 — 그때까지는 저장본의 우리 글을 쓴다
+        const users = (_rentGot ? [..._rentFsCache, ..._rentOverflow, ..._rentOlder] : _rentSaved.filter(p => !p.adminPost)).filter(p => {
           if (!p || !p._fsDocId || seen.has(p._fsDocId)) return false;
           seen.add(p._fsDocId); return true;
         }).sort((a, b) => (b._ts || 0) - (a._ts || 0));
         const ext = window.__koausExt_rent || [];   // 11-05: 외부 한인 사이트 글(koaus-ext.js) — 시간순으로 섞는다
-        const merged = [..._rentAdminCache, ...users.concat(ext).sort((a, b) => (b._ts || 0) - (a._ts || 0))];
+        const merged = [...(_rentAdminGot ? _rentAdminCache : _rentSaved.filter(p => p.adminPost)), ...users.concat(ext).sort((a, b) => (b._ts || 0) - (a._ts || 0))];
         try { localStorage.setItem(STORE, JSON.stringify(merged)); } catch (_) {}
         try { window.dispatchEvent(new Event('koaus-services-updated')); } catch (_) {}
       }
@@ -3188,7 +3192,7 @@
         query(collection(window.koausDb, 'rent_posts'), where('status', '==', 'approved'), orderBy('createdAt', 'desc'), limit(20)),
         snap => {
           const prevUsers = [..._rentFsCache, ..._rentOverflow];
-          _rentFsCache = snap.docs.map(_rentMapDoc);
+          _rentGot = true; _rentFsCache = snap.docs.map(_rentMapDoc);
           if (snap.docs.length < 20) {
             // 윈도우가 approved 전체를 커버 — 윈도우 밖 글은 존재하지 않음
             _rentOverflow = []; _rentOlder = []; _rentCursorDoc = null;
@@ -3257,7 +3261,7 @@
             if (!Array.isArray(s.types))     s.types     = ['any'];
             if (!Array.isArray(s.roomTypes)) s.roomTypes = [];
           });
-          _rentAdminCache = fsItems;
+          _rentAdminGot = true; _rentAdminCache = fsItems;
           _rentMergeAndPersist();
         },
         err => console.warn('[rent] services 구독 실패', err)
