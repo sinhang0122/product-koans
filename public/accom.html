@@ -92,9 +92,10 @@
   <script type="module" src="auth-extra.js"></script>
   <script type="module" src="koaus-phone-auth.js"></script>
   <script type="module" src="koaus-acct.js?v=1203a"></script>
-  <script type="module" src="koaus-seeker-profile.js?v=1203b"></script>   <!-- 2026-10 ①-2: "집 구해요" 선택 직후 짧은 조건 등록(3단계·건너뛰기) -->
+  <script type="module" src="koaus-seeker-profile.js?v=1217a"></script>   <!-- 2026-10 ①-2: "집 구해요" 선택 직후 짧은 조건 등록(3단계·건너뛰기) -->
   <script src="koaus-geo.js" defer></script>   <!-- 11-04: 동네 검색 공통(Maps JS, 한글·영문·우편번호) -->
-  <script src="koaus-area.js?v=1214a" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
+  <script src="koaus-area.js?v=1217a" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
+  <script src="koaus-area-draw.js?v=1217a" defer></script>   <!-- 12-16e(Boss 12-16 시안): 지도에서 손가락으로 구역 그려 찾기 — [그리기] · [다시 그리기]. 화면과 짝이라 주소에 v(koaus-area.js 와 같은 값) -->
   <script src="koaus-price-range.js?v=1214a" defer></script>   <!-- 11-28b: 상세 필터의 가격 범위 — 이중 슬라이더 + 가격대 막대그래프(쉐어 · 렌트). 화면과 짝이라 주소에 v -->
   <script src="koaus-post-ticket.js" defer></script>   <!-- 11-26c: 글 등록 표 — 11-27a: 게시판마다 하루(시드니 시각) 4건 · 세 게시판 모두(규칙과 짝) -->
   <script src="koaus-state-pick.js?v=1214a" defer></script>
@@ -2922,6 +2923,7 @@
     let infoWindow = null;
     let markers    = [];
     let areaBounds = null;        // '이 지역 검색' 활성 경계 (null이면 전체)
+    let _areaPinsAll = false;     // 12-16e: 구역을 그리는 동안은 범위와 상관없이 핀을 모두(koaus-area-draw.js) — 목록 · 총 N건은 그대로
     let programmaticMove = false; // 글 등록 후 자동 이동 시 버튼 노출 억제
 
     // '이 지역 매물 검색하기' 버튼: 현재 지도 범위로 리스트·마커 필터
@@ -2948,6 +2950,7 @@
       const fb = document.getElementById('filterModalBtn');
       if (fb) { if (on) { fb.title = '상세 필터 — ' + now; fb.setAttribute('aria-label', '상세 필터 — ' + now); } else { fb.removeAttribute('title'); fb.removeAttribute('aria-label'); } }
       try { document.documentElement.classList.toggle('koaus-area-on', on); } catch (_) {}   // 11-26d: 지역을 보는 동안 주 고르기([QLD ▾])를 숨긴다 · 11-27b: [상세 필터]에 점(koaus-area.js 의 CSS)
+      try { if (window.koausAreaDraw) window.koausAreaDraw.sync(); } catch (_) {}   // 12-16e: 지도의 그린 모양 · [그리기]/[다시 그리기] 글자 · [이 지역 매물 검색하기]를 지금 범위에 맞춘다(koaus-area-draw.js)
     }
     // 사용자가 범위를 정했다(버튼 · 지역 검색) — 표시를 켜고 이 기기에 적어 둔다
     function _areaSet(label) {
@@ -2981,7 +2984,7 @@
       // 11-27a: 이어 보기 카드의 "새 글 N건" — 지난번에 본 뒤(rec.t) 그 범위에 새로 올라온 글 수.
       //   [이어 보기]를 누르면 보일 목록과 같은 조건으로 센다(범위를 잠깐 켜고 같은 거르기를 돌린다 — 고정 글 · 내 글은 뺀다)
       countNew: (rec) => {
-        const b = window.koausArea && window.koausArea.shim(rec.o); if (!b || areaBounds) return 0;
+        const b = window.koausArea && window.koausArea.shim(rec.o, rec.poly); if (!b || areaBounds) return 0;   // 12-16e: 그린 모양이면 같은 모양으로 센다
         areaBounds = b;
         try { return applySearchKw(applyFilters(loadPosts().filter(p => !(p && (p.isPinned === true || p.adminPin === true))))).filter(p => Number(p._ts) > rec.t && !isMine(p)).length; }
         catch (_) { return 0; }
@@ -2989,7 +2992,7 @@
       },
       // 이어 보기 — 적어 둔 범위를 켜고 view('map' | 'list')로 보여 준다
       apply: (rec, view) => {
-        const b = window.koausArea && window.koausArea.shim(rec.o); if (!b) return;
+        const b = window.koausArea && window.koausArea.shim(rec.o, rec.poly); if (!b) return;   // 12-16e: 그린 모양이면 같은 모양으로 좁힌다
         areaBounds = b; _areaLabel = rec.label || ''; currentPage = 1;
         _areaStart = (rec.c && rec.z) ? { center: rec.c, zoom: rec.z } : null;
         try { window.koausArea.remember('accom', currentState, b, { label: _areaLabel, center: rec.c, zoom: rec.z }); } catch (_) {}   // 다시 본 시각으로 갱신(14일)
@@ -2998,6 +3001,21 @@
         if (mapReady && map) _areaMoveMap();
         _areaUi(); renderAll();
       },
+    };
+
+    // 12-16e(Boss 12-16 시안): 지도에서 손가락으로 구역 그려 찾기 — koaus-area-draw.js 와의 약속(그 파일 맨 위 설명글)
+    window.__koausDrawHost = {
+      board: 'accom',
+      mapView: () => document.getElementById('mapView'),
+      mapEl: () => document.getElementById('accomMap'),
+      areaBtn: () => document.getElementById('areaSearchBtn'),
+      map: () => (mapReady && map) ? map : null,
+      current: () => areaBounds,
+      // 그리는 동안은 범위와 상관없이 핀을 모두(updateMapMarkers 맨 위) — 목록 · 총 N건은 다시 그려도 같은 범위라 그대로다
+      pinsAll: (on, quiet) => { _areaPinsAll = !!on; if (!quiet && currentView === 'map' && mapReady) renderAll(); },
+      // 그린 모양으로 좁힌다 — [이 지역 매물 검색하기]와 같은 일(범위만 그린 모양 · 이름은 모양 안 글의 동네에서)
+      done: (b) => { areaBounds = b; currentPage = 1; _areaSet(''); renderAll(); },
+      beforeDraw: () => { try { if (infoWindow) infoWindow.close(); } catch (_) {} },
     };
 
     // 주(State)별 지도 중심/축척. URL ?state=nsw 등으로 진입 시 해당 주의 주요 도시로 중심 이동.
@@ -3062,6 +3080,7 @@
         updateMapMarkers(applyFilters(loadPosts()));
         initAddressAutocomplete();  // Places 로드 완료 → 주소/지역 자동완성 연결
         applyPendingCenter();       // 지역 검색이 맵 로딩보다 먼저였다면 지금 이동
+        try { if (window.koausAreaDraw) window.koausAreaDraw.sync(); } catch (_) {}   // 12-16e: [그리기]를 띄우고, 이어 보기로 켠 그린 모양이 있으면 지도에 그린다
       };
       // 11-04b: koaus-geo.js(프로필 동네 검색)가 Maps 를 먼저 불러왔으면 두 번 넣지 않는다(중복 로드는 Google 이 막음) — 준비되는 대로 initMap
       if (window.google && window.google.maps && window.google.maps.places) { window.initMap(); return; }
@@ -3079,6 +3098,8 @@
 
     function updateMapMarkers(filteredPosts) {
       if (!map) return;
+      // 12-16e: 구역을 그리는 동안은 범위와 상관없이 핀을 모두 보여 준다(고를 곳이 보이게 — 목록 · 총 N건은 새 모양이 정해질 때까지 그대로). renderAll 과 같은 거르기에서 범위만 뺀다
+      if (_areaPinsAll && areaBounds) { const _keep = areaBounds; areaBounds = null; try { return updateMapMarkers(mergePinnedFirst(applySearchKw(applyFilters(loadPosts().filter(p => !(p && (p.isPinned === true || p.adminPin === true))))))); } finally { areaBounds = _keep; } }
       try { const _kx = window.koausExt; if (_kx && _kx.loadAds) { _kx.loadAds('accom'); const _ads = (_kx.ads && _kx.ads.accom) || []; if (_ads.length) filteredPosts = filteredPosts.concat(applyFilters(_ads)); } } catch (_) {}   // 12-15c: 호주나라 · 호주바다의 글은 목록에 넣지 않고 지도 핀으로만(koaus-ext.js loadAds — 지도를 처음 열 때 읽는다)
       markers.forEach(m => m.setMap(null));
       markers = [];

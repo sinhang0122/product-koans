@@ -66,7 +66,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
 
   function injectCss() {
     if (document.getElementById('kspStyle')) return;
-    const ln = document.createElement('link'); ln.id = 'kspStyle'; ln.rel = 'stylesheet'; ln.href = 'koaus-profile.css';
+    const ln = document.createElement('link'); ln.id = 'kspStyle'; ln.rel = 'stylesheet'; ln.href = 'koaus-profile.css?v=1217a';
     document.head.appendChild(ln);
   }
 
@@ -375,6 +375,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
     switch (step > TS ? 0 : step) {
       case 1:
         html = `
+          ${quick ? '<div class="ksp-why"><span>등록해 두시면 조건에 맞는 새 일자리를 메일로 알려드립니다.</span></div>' : ''}
           <div class="ksp-q">어떤 일을, 어디에서 찾으십니까?</div>
           <div class="ksp-label">업종 <span class="req">(필수, 최대 ${MAX_INDUSTRIES}개)</span></div>
           ${chipsHtml('industries', en.industries, draft.industries, true)}

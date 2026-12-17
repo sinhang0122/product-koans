@@ -91,12 +91,13 @@
   <script type="module" src="koaus-ext.js?v=1215c"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
   <script src="koaus-enums.js" defer></script>   <!-- 11-04: 값 목록(업종·비자 등) — 일 구해요 프로필 -->
   <script src="koaus-geo.js" defer></script>   <!-- 11-04: 동네 검색 공통(Maps JS, 한글·영문·우편번호) -->
-  <script src="koaus-area.js?v=1214a" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
+  <script src="koaus-area.js?v=1217a" defer></script>   <!-- 11-26c: 지도에서 정한 지역 — 기억 · 목록 표시 · 이어 보기. 11-27b: 이 화면과 짝이 맞아야 해서 v 를 붙였다(js 는 한 시간 캐시 — 예전 파일이 남으면 상세 필터 창 안의 [전체 보기]가 보이지 않는다) -->
+  <script src="koaus-area-draw.js?v=1217a" defer></script>   <!-- 12-16e(Boss 12-16 시안): 지도에서 손가락으로 구역 그려 찾기 — [그리기] · [다시 그리기]. 화면과 짝이라 주소에 v(koaus-area.js 와 같은 값) -->
   <script src="koaus-post-ticket.js" defer></script>   <!-- 11-26c: 글 등록 표 — 11-27a: 게시판마다 하루(시드니 시각) 4건 · 세 게시판 모두(규칙과 짝) -->
   <script src="koaus-state-pick.js?v=1214a" defer></script>
   <script src="koaus-v2.js?v=1215b" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
-  <script type="module" src="koaus-job-profile.js?v=1119a"></script>   <!-- 11-04 ②: 일 구해요 프로필 + 사장님용 근처 목록 -->
+  <script type="module" src="koaus-job-profile.js?v=1217a"></script>   <!-- 11-04 ②: 일 구해요 프로필 + 사장님용 근처 목록 -->
 </head>
 <body>
 
@@ -936,6 +937,7 @@
     // TDZ 방어 — renderPosts 가 외부 스크립트(search-bar.js) 경유로 아래 let 선언
     // 실행 전에 호출될 수 있어 두 선언을 renderPosts 정의 앞으로 끌어올림.
     let jobsMap = null, mapReady = false, jobsMarkers = [], areaBounds = null;
+    let _areaPinsAll = false;   // 12-16e: 구역을 그리는 동안은 범위와 상관없이 핀을 모두(koaus-area-draw.js) — 목록 · 총 N건은 그대로
     let activeFilter = {};
     // ── 11-28c(사용자 지시 "koaus에서 작성햇으면 상단 노출로 나오게 해줘 1주일 동안 시간 순서대로 타사이트들보다") ─────────────────────
     //   KoAus 에서 쓴 글은 쓴 지 KOAUS_FIRST_DAYS 일 동안, 다른 사이트에서 가져온 글(p.ext — koaus-ext.js)보다 목록 위에 둔다. 그 안에서는 새 글부터.
@@ -1896,6 +1898,7 @@
       const _showAsb = () => { if (_areaProg) return; if (asb) asb.classList.add('show'); };   // 11-26c: 우리가 옮기는 중엔 띄우지 않는다. 11-26d: 이어 보기 카드는 아래 칸이라 지도를 움직여도 접지 않는다
       jobsMap.addListener('dragend',      _showAsb);
       jobsMap.addListener('zoom_changed', _showAsb);
+      try { if (window.koausAreaDraw) window.koausAreaDraw.sync(); } catch (_) {}   // 12-16e: [그리기]를 띄우고, 이어 보기로 켠 그린 모양이 있으면 지도에 그린다
     };
     // 12-16b(사용자 12-15 "핀모양이 다르거든? 쉐어가 기준이야 … 눌러서 확인하면 색달라지고 하는 디테일도 싹 다"): 구인 지도 핀을 쉐어와 같게.
     //   · 전에는 핀 그림을 넘기지 않아 구글의 빨간 기본 핀이었다. 이제 쉐어와 같은 글자 핀(koausListingPrivacy.pricePinSvg): 안 읽은 글 = 검정 바탕 · 흰 글자, 읽은 글 = 흰 바탕 · 검정 테두리.
@@ -1924,6 +1927,8 @@
     }
     function updateMapMarkers() {
       if (!jobsMap || !window.google) return;
+      // 12-16e: 구역을 그리는 동안은 범위와 상관없이 핀을 모두 보여 준다(고를 곳이 보이게 — 목록 · 총 N건은 새 모양이 정해질 때까지 그대로)
+      if (_areaPinsAll && areaBounds) { const _keep = areaBounds; areaBounds = null; try { return updateMapMarkers(); } finally { areaBounds = _keep; } }
       jobsMarkers.forEach(m => m.setMap(null));
       jobsMarkers = [];
       // 지시 3/10 — 글쓰기 임시(검정) 마커도 같이 제거 → 최종 마커와 중복 노출 방지
@@ -2120,6 +2125,7 @@
       const fb = document.getElementById('filterModalBtn');
       if (fb) { if (show) { fb.title = '상세 필터 — ' + now; fb.setAttribute('aria-label', '상세 필터 — ' + now); } else { fb.removeAttribute('title'); fb.removeAttribute('aria-label'); } }
       try { document.documentElement.classList.toggle('koaus-area-on', show); } catch (_) {}   // 11-26d: 지역을 보는 동안 주 고르기([QLD ▾])를 숨긴다 · 11-27b: [상세 필터]에 점(koaus-area.js 의 CSS)
+      try { if (window.koausAreaDraw) window.koausAreaDraw.sync(); } catch (_) {}   // 12-16e: 지도의 그린 모양 · [그리기]/[다시 그리기] 글자 · [이 지역 잡 구하기]를 지금 범위에 맞춘다(koaus-area-draw.js)
     }
     function _resetAreaBounds() {
       areaBounds = null;
@@ -2144,7 +2150,7 @@
       // 11-27a: 이어 보기 카드의 "새 글 N건" — 지난번에 본 뒤(rec.t) 그 범위에 새로 올라온 글 수.
       //   [이어 보기]를 누르면 보일 목록과 같은 조건으로 센다(범위를 잠깐 켜고 renderPosts 와 같은 거르기를 돌린다 — 내 글은 뺀다)
       countNew: (rec) => {
-        const b = window.koausArea && window.koausArea.shim(rec.o); if (!b || areaBounds) return 0;
+        const b = window.koausArea && window.koausArea.shim(rec.o, rec.poly); if (!b || areaBounds) return 0;   // 12-16e: 그린 모양이면 같은 모양으로 센다
         areaBounds = b;
         try { return applyJobsSearchKw(applyFilters(loadPosts().filter(p => (p.postType || 'hiring') === activeTab && !p.isHidden))).filter(p => Number(p._ts) > rec.t && !isMine(p)).length; }
         catch (_) { return 0; }
@@ -2152,7 +2158,7 @@
       },
       // 이어 보기 — 적어 둔 범위를 켜고 view('map' | 'list')로 보여 준다
       apply: (rec, view) => {
-        const b = window.koausArea && window.koausArea.shim(rec.o); if (!b) return;
+        const b = window.koausArea && window.koausArea.shim(rec.o, rec.poly); if (!b) return;   // 12-16e: 그린 모양이면 같은 모양으로 좁힌다
         areaBounds = b; _areaLabel = rec.label || '';
         _areaStart = (rec.c && rec.z) ? { center: rec.c, zoom: rec.z } : null;
         try { window.koausArea.remember('jobs', currentState, b, { label: _areaLabel, center: rec.c, zoom: rec.z }); } catch (_) {}   // 다시 본 시각으로 갱신(14일)
@@ -2163,6 +2169,27 @@
         renderPosts();
         try { updateMapMarkers(); } catch (_) {}
       },
+    };
+    // 12-16e(Boss 12-16 시안): 지도에서 손가락으로 구역 그려 찾기 — koaus-area-draw.js 와의 약속(그 파일 맨 위 설명글)
+    window.__koausDrawHost = {
+      board: 'jobs',
+      mapView: () => document.getElementById('mapView'),
+      mapEl: () => document.getElementById('jobsMap'),
+      areaBtn: () => document.getElementById('areaSearchBtn'),
+      map: () => jobsMap || null,
+      current: () => areaBounds,
+      // 그리는 동안은 범위와 상관없이 핀을 모두(updateMapMarkers 맨 위) — 목록 · 총 N건(renderPosts)은 그대로
+      pinsAll: (on, quiet) => { _areaPinsAll = !!on; if (!quiet) { try { updateMapMarkers(); } catch (_) {} } },
+      // 그린 모양으로 좁힌다 — '이 지역 잡 구하기'와 같은 일(범위만 그린 모양 · 이름은 모양 안 글의 동네에서 · 이 기기에 적어 두기)
+      done: (b) => {
+        areaBounds = b; _areaStart = null;
+        try { _areaLabel = window.koausArea ? window.koausArea.labelFrom(applyFilters(loadPosts().filter(p => (p.postType || 'hiring') === activeTab)), areaBounds) : ''; } catch (_) { _areaLabel = ''; }
+        try { if (window.koausArea) window.koausArea.remember('jobs', currentState, areaBounds, { label: _areaLabel, center: jobsMap && jobsMap.getCenter ? jobsMap.getCenter() : null, zoom: jobsMap && jobsMap.getZoom ? jobsMap.getZoom() : null }); } catch (_) {}
+        updateAreaResetVisibility();
+        updateMapMarkers();
+        renderPosts();
+      },
+      beforeDraw: () => { (window._jobsIws || []).forEach(iw => { try { iw.close(); } catch (_) {} }); },
     };
     // 11-27b: 상세 필터 창 안의 [전체 보기] — 지역 칸도 비우고(남겨 두면 다음 [적용하기] 때 다시 좁혀진다) 범위를 푼 뒤 창을 닫는다
     safeOn('areaAllBtn', 'click', () => { const el = document.getElementById('ffRegion'); if (el) el.value = ''; _resetAreaBounds(); closeFilterModal(); });

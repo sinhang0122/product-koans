@@ -84,7 +84,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
     // 11-04: 스타일은 koaus-profile.css 공통(일 구해요 모듈과 공유) — 없으면 <link> 한 번만
     if (document.getElementById('kspStyle')) return;
     const ln = document.createElement('link');
-    ln.id = 'kspStyle'; ln.rel = 'stylesheet'; ln.href = 'koaus-profile.css';
+    ln.id = 'kspStyle'; ln.rel = 'stylesheet'; ln.href = 'koaus-profile.css?v=1217a';
     document.head.appendChild(ln);
   }
 
@@ -701,6 +701,7 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
     switch (step > TS ? 0 : step) {
       case 1:
         html = `
+          ${quick ? '<div class="ksp-why"><span>등록해 두시면 조건에 맞는 새 방을 메일로 알려드립니다.</span></div>' : ''}
           <div class="ksp-q">찾으시는 동네 <span class="req">(필수, 최대 ${MAX_SUBURBS}곳)</span></div>
           <input class="ksp-input" id="kspSuburbQ" type="text" placeholder="동네 이름이나 우편번호 — 예: Sunnybank, 4109" autocomplete="off" inputmode="search">
           <ul class="ksp-sug" id="kspSuburbSug"></ul>

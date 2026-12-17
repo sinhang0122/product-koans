@@ -34,10 +34,14 @@
        (구글 지도를 불러오지 않아도 목록을 좁힐 수 있다 — 지도 객체의 getBounds() 와 같은 contains 만 흉내 낸다).
        11-27a: 화면이 목록을 다시 그릴 때마다 — 지역을 보는 중이면 koausArea.touch(board)(마지막으로 본 때를 지금으로),
                아니면 koausArea.refresh()(카드의 "새 글 N건"을 다시 센다 — 글은 화면이 뜬 뒤에 서버에서 들어온다).
-   ─ 적어 두는 것: { o: {s,w,n,e}, c: {lat,lng}, z, label, state, t }. 위치 정보(기기의 현재 위치)는 쓰지 않는다 — 지도에서 본 범위뿐이다.
+   ─ 12-16e(Boss 12-16 시안 — 지도에서 손가락으로 구역 그려 찾기, koaus-area-draw.js): 그린 모양도 같은 길로 다닌다.
+       shim(o, poly) — poly(그린 모양의 점 [[lat, lng], …])를 주면 contains 는 '모양 안인가'(선을 건너는 횟수), toJSON 은 모양을 감싸는 네모, .poly 는 점 목록.
+       remember 는 범위에 .poly 가 있으면 같이 적고(소수 5자리), saved 는 돌려준다. poly 가 없는 예전 기록은 전처럼 네모다.
+       그래서 [이어 보기]를 누르면 같은 모양으로 좁혀지고 "새 글 N건"도 같은 모양으로 센다(게시판 화면은 shim(rec.o, rec.poly) 로 부른다).
+   ─ 적어 두는 것: { o: {s,w,n,e}, c: {lat,lng}, z, label, state, t, poly? }. 위치 정보(기기의 현재 위치)는 쓰지 않는다 — 지도에서 본 범위뿐이다.
      state 는 적어만 둔다(11-26d 부터 이어 보기는 지금 보는 주와 상관없이 묻는다 — 지역은 주로 나누지 않는다).
      t = 그 범위를 마지막으로 본 때(이 기기의 시계). 14일 보관과 "새 글 N건"의 기준이다 — 글의 시각(서버)과 견주므로 기기 시계가 틀리면 건수가 조금 어긋날 수 있다(안내용 숫자).
-   ─ 싣는 주소(11-27b · 12-14a): accom · rent · jobs 가 koaus-area.js?v=1214a 로 싣는다. js 는 한 시간 캐시라 예전 파일과 새 화면이 섞일 수 있다
+   ─ 싣는 주소(11-27b · 12-14a · 12-16e): accom · rent · jobs 가 koaus-area.js?v=1217a 로 싣는다. js 는 한 시간 캐시라 예전 파일과 새 화면이 섞일 수 있다
      (예: 11-27a 의 CSS 는 .koaus-area-chip 을 숨긴다 → 새 화면의 창 안 [전체 보기]가 보이지 않는다).
      이 파일의 모양(CSS)이나 화면이 부르는 함수를 바꾸면 세 화면의 script 주소에 붙은 v 도 함께 바꾼다.
    ══════════════════════════════════════════════════════════════════ */
@@ -61,17 +65,50 @@
     } catch (_) {}
     return null;
   }
+  // 12-16e: 그린 모양(poly) — [[lat, lng], …] 3~100개(그리는 쪽은 60개까지 남긴다). 소수 5자리(약 1m)로 줄여 둔다. 모양이 이상하면 null
+  var POLY_MAX = 100;
+  function r5(v) { return Math.round(v * 1e5) / 1e5; }
+  function cleanPoly(a) {
+    if (!Array.isArray(a) || a.length < 3 || a.length > POLY_MAX) return null;
+    var out = [];
+    for (var i = 0; i < a.length; i++) {
+      var p = a[i];
+      if (!Array.isArray(p) || p.length !== 2 || !num(p[0]) || !num(p[1]) || p[0] < -90 || p[0] > 90 || p[1] < -180 || p[1] > 180) return null;
+      out.push([r5(p[0]), r5(p[1])]);
+    }
+    return out;
+  }
+  function polyBox(pl) {
+    var o = { s: 90, w: 180, n: -90, e: -180 };
+    pl.forEach(function (p) { if (p[0] < o.s) o.s = p[0]; if (p[0] > o.n) o.n = p[0]; if (p[1] < o.w) o.w = p[1]; if (p[1] > o.e) o.e = p[1]; });
+    return o;
+  }
+  // 점이 모양 안인가 — 그 점에서 한쪽으로 그은 줄이 모양의 선을 몇 번 건너는지(홀수면 안). 호주 안에서는 날짜 변경선을 넘지 않는다
+  function inPoly(lat, lng, pl) {
+    var inside = false;
+    for (var i = 0, j = pl.length - 1; i < pl.length; j = i++) {
+      var yi = pl[i][0], xi = pl[i][1], yj = pl[j][0], xj = pl[j][1];
+      if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
   // 목록 거르기용 — 지도 객체처럼 contains({lat,lng}) 만 있다(호주 안에서는 날짜 변경선을 넘지 않는다)
-  function shim(o) {
+  //   12-16e: poly(그린 모양)를 주면 contains = 모양 안인가, toJSON = 모양을 감싸는 네모, .poly = 점 목록. poly 가 없거나 이상하면 전처럼 네모(o)
+  function shim(o, poly) {
+    var pl = poly ? cleanPoly(poly) : null;
+    if (pl) o = polyBox(pl);
     if (!okPlain(o)) return null;
-    return {
+    var r = {
       _koausPlain: { s: o.s, w: o.w, n: o.n, e: o.e },
       contains: function (p) {
         var lat = p && (typeof p.lat === 'function' ? p.lat() : p.lat), lng = p && (typeof p.lng === 'function' ? p.lng() : p.lng);
-        return num(lat) && num(lng) && lat >= o.s && lat <= o.n && (o.w <= o.e ? (lng >= o.w && lng <= o.e) : (lng >= o.w || lng <= o.e));
+        if (!(num(lat) && num(lng) && lat >= o.s && lat <= o.n && (o.w <= o.e ? (lng >= o.w && lng <= o.e) : (lng >= o.w || lng <= o.e)))) return false;
+        return !pl || inPoly(lat, lng, pl);
       },
       toJSON: function () { return { south: o.s, west: o.w, north: o.n, east: o.e }; },
     };
+    if (pl) r.poly = pl;
+    return r;
   }
   function clean(s) { return String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40); }
 
@@ -83,6 +120,7 @@
       var out = { o: { s: v.o.s, w: v.o.w, n: v.o.n, e: v.o.e }, label: wide(v.o) ? '' : clean(v.label), state: STATE_RE.test(String(v.state || '')) ? v.state : '', t: v.t };   // 12-14a: 전에 적어 둔 넓은 범위의 이름은 쓰지 않는다
       if (v.c && num(v.c.lat) && num(v.c.lng)) out.c = { lat: v.c.lat, lng: v.c.lng };
       if (num(v.z) && v.z >= 3 && v.z <= 21) out.z = v.z;
+      var pl = v.poly ? cleanPoly(v.poly) : null; if (pl) out.poly = pl;   // 12-16e: 그린 모양(없으면 전처럼 네모)
       return out;
     } catch (_) { return null; }
   }
@@ -95,6 +133,7 @@
     try { if (c && typeof c.lat === 'function') c = { lat: c.lat(), lng: c.lng() }; } catch (_) { c = null; }
     if (c && num(c.lat) && num(c.lng)) rec.c = { lat: c.lat, lng: c.lng };
     if (num(z)) rec.z = z;
+    var pl = (bounds && bounds.poly) ? cleanPoly(bounds.poly) : null; if (pl) rec.poly = pl;   // 12-16e: 그린 모양이면 점 목록도(소수 5자리)
     try { localStorage.setItem(KEY + board, JSON.stringify(rec)); touched[board] = rec.t; } catch (_) {}
     hideCards();
     return rec;
