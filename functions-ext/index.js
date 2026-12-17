@@ -20,6 +20,11 @@
 //           호주나라 · 호주바다(ext_ads)는 화면에서 읽는 곳이 아직 없다(규칙에 match 없음) — 지도 핀 · 광고 형식 칸을 만들 때 쓸 본문만 함께 적어 둔다. 전화번호는 ext_vault 에만.
 //           바꿀 때 상대 사이트를 다시 읽지 않는다: full 로 바꾸면 ext_vault 의 본문으로 연다(openVault, 실행마다 OPEN_CAP 건), link 로 바꾸면 화면용 본문 · ext_private 를 지운다(closeVault).
 //           ext_sources.openApplied('full' | 'opening' | 'link')가 어디까지 했는지를 적는다.
+//  - 12-17d(사용자 "퀸비전도 문자로 보낼 수 있게 진행해주고" · "전화번호는 숨겨져있어야지"): 세 번째 방식 'contact' — 목록에 나오는 vault 사이트(퀸비전)만.
+//           본문은 공개 문서에 두지 않는다(link 와 같다). 전화번호만 ext_private(로그인 회원만 읽음)에 두고 공개 문서에는 hasPhone · phoneOpen 만 적는다.
+//           화면은 전화가 있는 글을 누르면 글 창([문자 보내기] [전화] [원문 보기])을, 없는 글은 전처럼 원문으로 보낸다.
+//           바꿀 때 상대 사이트를 다시 읽지 않는다(contactVault — ext_vault 의 번호로). openApplied 에 'contact' | 'contacting' 이 더해진다.
+//           저장은 extAdmin 의 setMode 로 한다(규칙은 mode 를 full · link 만 받는다 — 규칙을 고치지 않고 서버가 적는다). setEnabled 는 그 방식일 때 스위치가 쓰는 길.
 //  - 12-16a: 앱 푸시 — pushToken(callable) · pushOnChat · pushOnMail(Firestore 트리거). 맨 아래 묶음과 push-core.js 참고.
 //  - 12-14b: 유튜브 채널의 새 영상을 홈 영상 칸(videos)으로 — ytSync(3시간마다) · ytAdmin(관리자). 맨 아래 묶음과 yt.js 참고. 키는 Secret Manager 의 YT_API_KEY.
 //  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 GEOCODE_KEY(Geocoding API 전용 키 — 12-15c 부터 Secret Manager 의 것을 extScrape · extAdmin 에 연결. 전에는 functions-ext/.env)가 있을 때만 구글에 묻고 geo_cache 에 저장.
@@ -263,6 +268,7 @@ async function runBoard(srcId, src, b, opts, cfg) {
   // full 모드: 본문 없는 글은 상세 페이지(게시판당 DETAIL_CAP 개, 시간 예산 안에서). vault 사이트는 모드와 상관없이 읽는다
   const fullMode = cfg && cfg.mode === 'full' && !src.vault;
   const openMode = !!src.vault && !!cfg && cfg.mode === 'full';   // 12-14a: vault 사이트의 full — 화면용 본문을 공개 문서에 함께 둔다
+  const contactMode = !!src.vault && src.show !== 'ad' && !!cfg && cfg.mode === 'contact';   // 12-17d: 본문은 두지 않고 전화번호만 로그인 회원용 문서에
   const privCol = db().collection('ext_private');
   let details = 0, detailErr = 0;
   if (fullMode || src.vault) {
@@ -307,6 +313,10 @@ async function runBoard(srcId, src, b, opts, cfg) {
               d.hasPhone = phones.length > 0;
               if (phones.length) await privCol.doc(id).set({ phone: phones[0], phones: phones.slice(0, 3), source: srcId, boardKey: b.key, updatedAt: TS.now() }, { merge: true });
             }
+          } else if (contactMode) {   // 12-17d: 전화번호만(본문은 공개 문서에 적지 않는다)
+            const phones = Array.from(new Set((det.phones || []).filter(Boolean)));
+            d.hasPhone = phones.length > 0; d.phoneOpen = true;
+            if (phones.length) await privCol.doc(id).set({ phone: phones[0], phones: phones.slice(0, 3), source: srcId, boardKey: b.key, updatedAt: TS.now() }, { merge: true });
           }
           return;
         }
@@ -346,7 +356,7 @@ async function runBoard(srcId, src, b, opts, cfg) {
     const { d } = entry;
     const ex = existing.get(id);
     if (entry.keep) {   // vault: 이미 읽은 글은 그대로 둔다. 스위치로 숨겼던 글이 다시 보이면 되살린다
-      if (ex && ex.bodyAt && ex.visible !== true && !ex.skipped && ex.hiddenBySwitch && msOf(ex) >= cutoffMs) { await put(col.doc(id), { visible: true, hiddenBySwitch: false, missCount: 0, lastSeenAt: TS.now() }, true); written++; if (openMode && !ex.bodyOpen) reopen = true; }
+      if (ex && ex.bodyAt && ex.visible !== true && !ex.skipped && ex.hiddenBySwitch && msOf(ex) >= cutoffMs) { await put(col.doc(id), { visible: true, hiddenBySwitch: false, missCount: 0, lastSeenAt: TS.now() }, true); written++; if ((openMode && !ex.bodyOpen) || (contactMode && !ex.phoneOpen)) reopen = true; }
       continue;
     }
     if (same(ex, d)) continue;
@@ -358,10 +368,10 @@ async function runBoard(srcId, src, b, opts, cfg) {
       if (docs.has(id)) { if (ex.missCount) { await put(col.doc(id), { missCount: 0 }, true); } continue; }
       if (ex.visible !== true) continue;
       const ms = msOf(ex);
-      if (ms && ms < cutoffMs) { await put(col.doc(id), { visible: false, expired: true, hiddenAt: TS.now() }, true); if (src.vault) { await del(vaultCol().doc(id)); if (ex.bodyOpen) await del(privCol.doc(id)); } expired++; continue; }   // vault: 14일이 지나면 본문 · 전화번호를 지운다
+      if (ms && ms < cutoffMs) { await put(col.doc(id), { visible: false, expired: true, hiddenAt: TS.now() }, true); if (src.vault) { await del(vaultCol().doc(id)); if (ex.bodyOpen || ex.phoneOpen) await del(privCol.doc(id)); } expired++; continue; }   // vault: 14일이 지나면 본문 · 전화번호를 지운다
       if (b.pages || b.cursor) continue;   // 첫 쪽만 보는 게시판 · '전체 글'을 이어 읽는 게시판(12-12d)은 '원문에서 내려감' 판정을 하지 않는다(첫 쪽에서 밀려난 것과 구별할 수 없다)
       const miss = (Number(ex.missCount) || 0) + 1;
-      if (miss >= MISS_LIMIT) { await put(col.doc(id), { visible: false, gone: true, missCount: miss, hiddenAt: TS.now() }, true); if (src.vault) { await del(vaultCol().doc(id)); if (ex.bodyOpen) await del(privCol.doc(id)); } gone++; }
+      if (miss >= MISS_LIMIT) { await put(col.doc(id), { visible: false, gone: true, missCount: miss, hiddenAt: TS.now() }, true); if (src.vault) { await del(vaultCol().doc(id)); if (ex.bodyOpen || ex.phoneOpen) await del(privCol.doc(id)); } gone++; }
       else await put(col.doc(id), { missCount: miss }, true);
     }
   }
@@ -434,7 +444,7 @@ async function openVault(srcId, src) {
       const upd = { body: publicBody(v.body || ''), bodyOpen: true };   // 보관 문서가 없는 글도 표시는 한다(다음 실행에 다시 잡히지 않게) — 본문은 빈 채로, 글 창은 원문 링크를 보여 준다
       if (!gate) {
         const phones = Array.from(new Set((Array.isArray(v.phones) ? v.phones : []).filter(Boolean)));
-        upd.hasPhone = phones.length > 0;
+        upd.hasPhone = phones.length > 0; upd.phoneOpen = false;   // 12-17d: 'contact' 에서 온 글 — 표시를 본문 쪽(bodyOpen)으로 옮긴다
         if (phones.length) batch.set(priv.doc(s.id), { phone: phones[0], phones: phones.slice(0, 3), source: srcId, boardKey: v.boardKey || '', updatedAt: TS.now() }, { merge: true });
       }
       batch.set(col.doc(s.id), upd, { merge: true }); opened++;
@@ -455,7 +465,50 @@ async function closeVault(srcId, src) {
     await batch.commit(); closed += snap.size;
     if (snap.size < 200) break;
   }
+  for (;;) {   // 12-17d: 'contact' 로 열어 둔 글(전화만) — 표시와 로그인 회원용 전화 문서를 지운다
+    const snap = await col.where('source', '==', srcId).where('phoneOpen', '==', true).limit(200).get();
+    if (snap.empty) break;
+    const batch = db().batch();
+    snap.forEach(s => { batch.set(s.ref, { phoneOpen: false, hasPhone: false }, { merge: true }); batch.delete(priv.doc(s.id)); });
+    await batch.commit(); closed += snap.size;
+    if (snap.size < 200) break;
+  }
   return { closed };
+}
+// 12-17d: 'contact' 로 — ① full 로 열려 있던 글은 본문만 지운다(전화 문서 · hasPhone 은 그대로) ② 나머지 보이는 글은 ext_vault 의 번호로 전화 문서를 만든다.
+//   상대 사이트를 다시 읽지 않는다. 한 실행에 OPEN_CAP 건 — 남은 수(left)를 돌려준다
+async function bodyToContact(srcId, src) {
+  const col = colOf(src);
+  let converted = 0;
+  for (;;) {
+    const snap = await col.where('source', '==', srcId).where('bodyOpen', '==', true).limit(200).get();
+    if (snap.empty) break;
+    const batch = db().batch();
+    snap.forEach(s => batch.set(s.ref, { body: FV.delete(), bodyOpen: false, phoneOpen: true }, { merge: true }));
+    await batch.commit(); converted += snap.size;
+    if (snap.size < 200) break;
+  }
+  return { converted };
+}
+async function contactVault(srcId, src) {
+  const col = colOf(src), priv = db().collection('ext_private');
+  const ids = [];
+  (await col.where('source', '==', srcId).where('visible', '==', true).get()).forEach(s => { const x = s.data() || {}; if (x.bodyAt && !x.phoneOpen && !x.bodyOpen && !x.opHidden) ids.push(s.id); });
+  const take = ids.slice(0, OPEN_CAP);
+  let opened = 0, withPhone = 0;
+  for (let i = 0; i < take.length; i += 100) {
+    const part = take.slice(i, i + 100);
+    const got = await db().getAll(...part.map(id => vaultCol().doc(id)));
+    const batch = db().batch();
+    got.forEach(s => {
+      const v = s.exists ? (s.data() || {}) : {};
+      const phones = Array.from(new Set((Array.isArray(v.phones) ? v.phones : []).filter(Boolean)));
+      if (phones.length) { batch.set(priv.doc(s.id), { phone: phones[0], phones: phones.slice(0, 3), source: srcId, boardKey: v.boardKey || '', updatedAt: TS.now() }, { merge: true }); withPhone++; }
+      batch.set(col.doc(s.id), { hasPhone: phones.length > 0, phoneOpen: true }, { merge: true }); opened++;   // 번호가 없는 글도 표시는 한다(다음 실행에 다시 잡히지 않게) — 화면은 원문으로 보낸다
+    });
+    await batch.commit();
+  }
+  return { opened, withPhone, left: ids.length - take.length };
 }
 
 // link 모드로 내렸을 때: 저장된 본문·전화를 지운다("뭐라 하면 그때부터 원문만")
@@ -504,8 +557,16 @@ async function runSource(id, opts) {
   if (!src.boards.length) return { id, skipped: 'no-parser' };
   if (src.vault) {
     // 12-12b: 본문 · 전화번호는 ext_vault 에 둔다. 12-14a: 방식이 full 이면 화면용 본문을 함께 열고, link 로 돌아오면 지운다(openVault · closeVault)
-    const want = cfg.mode === 'full' ? 'full' : 'link';
-    if (want === 'link') { if (cfg.openApplied && cfg.openApplied !== 'link') { const r = await closeVault(id, src); await ref.set({ openApplied: 'link', updatedAt: TS.now() }, { merge: true }); cfg.openApplied = 'link'; logger.info('[ext] closeVault', id, JSON.stringify(r)); } }
+    const want = cfg.mode === 'full' ? 'full' : (cfg.mode === 'contact' && src.show !== 'ad') ? 'contact' : 'link';   // 12-17d: 'contact' 는 목록에 나오는 사이트(퀸비전)만
+    if (want === 'contact') {
+      if (cfg.openApplied !== 'contact') {
+        const c = await bodyToContact(id, src); const r = await contactVault(id, src);
+        cfg.openApplied = r.left > 0 ? 'contacting' : 'contact';
+        await ref.set({ openApplied: cfg.openApplied, updatedAt: TS.now() }, { merge: true });
+        logger.info('[ext] contactVault', id, JSON.stringify({ ...c, ...r }));
+      }
+    }
+    else if (want === 'link') { if (cfg.openApplied && cfg.openApplied !== 'link') { const r = await closeVault(id, src); await ref.set({ openApplied: 'link', updatedAt: TS.now() }, { merge: true }); cfg.openApplied = 'link'; logger.info('[ext] closeVault', id, JSON.stringify(r)); } }
     else if (cfg.openApplied !== 'full') { const r = await openVault(id, src); cfg.openApplied = r.left > 0 ? 'opening' : 'full'; await ref.set({ openApplied: cfg.openApplied, updatedAt: TS.now() }, { merge: true }); logger.info('[ext] openVault', id, JSON.stringify(r)); }
   }
   else if (cfg.mode !== 'full') { if (!cfg.detailsStripped) await stripDetails(id); }
@@ -534,7 +595,7 @@ async function runBoards(id, src, cfg, opts, ref) {
   const bfAll = { ...((cfg && cfg.backfill) || {}) }; let hasBf = false;
   boards.forEach(r => { if (r && r.backfill) { bfAll[r.key] = r.backfill; hasBf = true; } });
   if (hasBf) await ref.set({ backfill: bfAll }, { merge: true });   // 12-12d: 옛 글을 어디까지 읽었는지
-  if (boards.some(r => r && r.reopen)) await ref.set({ openApplied: 'opening' }, { merge: true });   // 12-14a: 스위치로 숨겼다 되살아난 글 — 다음 실행에 본문을 연다
+  if (boards.some(r => r && r.reopen)) await ref.set({ openApplied: cfg.mode === 'contact' ? 'contacting' : 'opening' }, { merge: true });   // 12-14a: 스위치로 숨겼다 되살아난 글 — 다음 실행에 본문을 연다
   await ref.set({ runningAt: null, lastRunAt: TS.now(), lastMode: opts.full ? 'full' : 'quick', lastError: errors.join(' · ').slice(0, 500) || '', lastBoards: boards, counts, hasVisible: true, runs: FV.increment(1), updatedAt: TS.now() }, { merge: true });
   return { id, mode: cfg.mode, boards, errors, counts };
 }
@@ -605,6 +666,23 @@ exports.extAdmin = onCall({ timeoutSeconds: 540, memory: '512MiB', secrets: [GEO
       if (!WINDOW_CHOICES.includes(days)) throw new HttpsError('invalid-argument', '보관 기간은 4 · 7 · 14일 중 하나입니다.');
       await db().collection('ext_sources').doc(source).set({ windowDays: days, backfill: FV.delete(), updatedAt: TS.now() }, { merge: true });
       return { id: source, windowDays: days, note: '다음 수집부터 적용됩니다. 기간보다 오래된 글은 다음 전체 확인(2시간 안) 때 내려갑니다.' };
+    }
+    // 12-17d: 방식 · 스위치를 서버가 적는다. 규칙(firestore.rules)은 mode 를 full · link 만 받으므로 'contact' 는 이 길로만 저장된다.
+    //   'contact' 는 목록에 나오는 vault 사이트(퀸비전)만 — 본문을 두지 않고 전화번호만 로그인 회원용 문서에 둔다.
+    if (action === 'setMode') {
+      const mode = String((req.data || {}).mode || ''), sc = SOURCES[source];
+      if (!['link', 'full', 'contact'].includes(mode)) throw new HttpsError('invalid-argument', '방식은 link · full · contact 중 하나입니다.');
+      if (mode === 'contact' && !(sc.vault && sc.show !== 'ad')) throw new HttpsError('invalid-argument', '이 사이트는 문자 · 전화만 여는 방식을 쓸 수 없습니다.');
+      await ensureSource(source, sc);
+      await db().collection('ext_sources').doc(source).set({ mode, updatedAt: TS.now() }, { merge: true });
+      return { id: source, mode, note: '다음 수집(30분 안)부터 적용됩니다. 상대 사이트를 다시 읽지 않습니다.' };
+    }
+    if (action === 'setEnabled') {
+      const on = (req.data || {}).enabled;
+      if (typeof on !== 'boolean') throw new HttpsError('invalid-argument', 'enabled 는 true · false 여야 합니다.');
+      await ensureSource(source, SOURCES[source]);
+      await db().collection('ext_sources').doc(source).set({ enabled: on, updatedAt: TS.now() }, { merge: true });
+      return { id: source, enabled: on };
     }
     const deadline = Date.now() + RUN_BUDGET_MS;
     if (action === 'run') return await withStats(await runSource(source, { full: true, pageCap: Math.min(Math.max(Number(pages) || PAGES_FULL, 1), 60), trigger: 'admin', deadline }));   // 12-12b: 겹쳐 돌지 않는다(force 뺌) — 이미 돌고 있으면 skipped: 'running'
@@ -677,7 +755,7 @@ async function idsByPhone(local) {
 }
 // 글 하나 내리기: 화면에서 빼고, 본문 · 전화번호를 지우고, 다시 수집돼도 올라오지 않게 표시한다
 async function takeDown(hit, by, note, from) {
-  const upd = { visible: false, opHidden: true, opBy: by, opNote: String(note || '').slice(0, 80), opAt: TS.now(), hiddenAt: TS.now(), body: FV.delete(), hasPhone: false, bodyOpen: false };
+  const upd = { visible: false, opHidden: true, opBy: by, opNote: String(note || '').slice(0, 80), opAt: TS.now(), hiddenAt: TS.now(), body: FV.delete(), hasPhone: false, bodyOpen: false, phoneOpen: false };
   if (from) upd.opFrom = from;
   await hit.ref.set(upd, { merge: true });
   await db().collection('ext_vault').doc(hit.id).delete();

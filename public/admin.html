@@ -1714,11 +1714,14 @@
           + (function () {
               var isAd = (d.show === 'ad' || id === 'hojunara' || id === 'hojubada'), isVault = (d.vault || id === 'qvision' || isAd);
               var tip = isAd ? '이 사이트 글은 목록에 올리지 않습니다. 본문까지: 지도 핀 · 광고 형식 칸(준비 중)에 쓸 본문을 함께 저장합니다 — 지금은 화면에 달라지는 것이 없습니다.'
-                : isVault ? '제목 · 가격 · 동네 · 링크만: 누르면 원래 사이트로 / 본문 · 전화까지: 선브리즈번처럼 글 창에 본문, 전화번호는 로그인 회원만'
+                : isVault ? '제목 · 가격 · 동네 · 링크만: 누르면 원래 사이트로 / 링크 + 문자 · 전화: 본문은 숨긴 채 글 창에 문자 · 전화 단추만(전화번호는 로그인 회원만, 전화가 없는 글은 원래 사이트로) / 본문 · 전화까지: 선브리즈번처럼 글 창에 본문, 전화번호는 로그인 회원만'
                 : 'link: 제목·가격·동네만, 누르면 원문 / full: 본문·올린 시각·전화(로그인 회원만)까지';
               var l1 = isAd ? '목록에 올리지 않음 · 원문 링크만' : isVault ? '제목 · 가격 · 동네 · 링크만' : '원문만(link)';
               var l2 = isAd ? '목록에 올리지 않음 · 본문까지' : isVault ? '본문 · 전화까지' : '본문·전화까지(full)';
-              return '<select data-ext-mode="' + id + '"' + (isVault ? ' data-ext-vault="1"' : '') + ' class="p-1 border border-gray-300 rounded text-xs text-gray-900" style="width:auto;" title="' + tip + '"><option value="link"' + (d.mode !== 'full' ? ' selected' : '') + '>' + l1 + '</option><option value="full"' + (d.mode === 'full' ? ' selected' : '') + '>' + l2 + '</option></select>';
+              var canContact = isVault && !isAd;   // 12-17d
+              return '<select data-ext-mode="' + id + '"' + (isVault ? ' data-ext-vault="1"' : '') + ' class="p-1 border border-gray-300 rounded text-xs text-gray-900" style="width:auto;" title="' + tip + '"><option value="link"' + (d.mode !== 'full' && !(canContact && d.mode === 'contact') ? ' selected' : '') + '>' + l1 + '</option>'
+                + (canContact ? '<option value="contact"' + (d.mode === 'contact' ? ' selected' : '') + '>링크 + 문자 · 전화</option>' : '')   // 12-17d: 퀸비전만 — 본문은 숨긴 채 문자 · 전화만
+                + '<option value="full"' + (d.mode === 'full' ? ' selected' : '') + '>' + l2 + '</option></select>';
             })()
           + ((d.show === 'ad' || id === 'hojunara' || id === 'hojubada')   // 12-12e: '전체 글'을 읽는 사이트 — 며칠 치를 둘지(4 · 7 · 14일). 바꾸면 다음 수집부터 적용되고 옛 글 채우기를 처음부터 다시 한다
             ? ' <select data-ext-window="' + id + '" class="p-1 border border-gray-300 rounded text-xs text-gray-900" style="width:auto;" title="이 사이트 글을 며칠 치 둘지. 지난 글은 다음 수집 때 내려갑니다.">' + [4, 7, 14].map(n => '<option value="' + n + '"' + (Number(d.windowDays || (id === 'hojunara' ? 7 : 14)) === n ? ' selected' : '') + '>최근 ' + n + '일</option>').join('') + '</select>'
@@ -1738,10 +1741,19 @@
         const wd = e.target.closest('[data-ext-window]');   // 12-12e: 사이트별 보관 기간
         if (wd) { const id = wd.dataset.extWindow; wd.disabled = true; try { const r = await callExtAdmin({ action: 'setWindow', source: id, days: Number(wd.value) }); log(id + ' 보관 기간 → 최근 ' + wd.value + '일: ' + JSON.stringify(r.data).slice(0, 300)); } catch (err) { log(id + ' 보관 기간 저장 실패: ' + (err.message || err)); } wd.disabled = false; return; }
         const md = e.target.closest('[data-ext-mode]');
+        if (md && md.value === 'contact') {   // 12-17d: 규칙은 mode 를 full · link 만 받는다 — 서버 함수(extAdmin setMode)가 적는다
+          const id = md.dataset.extMode; md.disabled = true;
+          try { await callExtAdmin({ action: 'setMode', source: id, mode: 'contact' }); log(id + ' 모드 → contact — 다음 수집(30분 안)부터 이미 읽어 둔 글의 전화번호로 문자 · 전화 단추를 엽니다(본문은 열지 않습니다 · 상대 사이트를 다시 읽지 않습니다). 바로 하려면 [지금 수집]'); }
+          catch (err) { log(id + ' 모드 저장 실패: ' + (err.message || err)); renderExtSources(); }
+          md.disabled = false; return;
+        }
         if (md) { const id = md.dataset.extMode; md.disabled = true; try { await setDoc(doc(db, 'ext_sources', id), { mode: md.value, updatedAt: serverTimestamp() }, { merge: true }); log(id + ' 모드 → ' + md.value + (md.dataset.extVault ? (md.value === 'link' ? ' — 다음 수집(30분 안) 때 화면용 본문 · 전화를 지웁니다(화면은 즉시 원문 이동으로)' : ' — 다음 수집(30분 안)부터 이미 읽어 둔 글의 본문을 엽니다(상대 사이트를 다시 읽지 않습니다). 바로 하려면 [지금 수집]') : (md.value === 'link' ? ' — 다음 수집 때 저장된 본문·전화를 지웁니다(화면은 즉시 원문 이동으로)' : ' — 다음 수집부터 본문·전화를 가져옵니다'))); } catch (err) { log(id + ' 모드 저장 실패: ' + (err.message || err)); } md.disabled = false; return; }
         const cb = e.target.closest('[data-ext-toggle]'); if (!cb) return;
         const id = cb.dataset.extToggle; cb.disabled = true;
-        try { await setDoc(doc(db, 'ext_sources', id), { enabled: !!cb.checked, updatedAt: serverTimestamp() }, { merge: true }); const stEl = cb.closest('.ext-sw') && cb.closest('.ext-sw').querySelector('.ext-sw-state'); if (stEl) stEl.textContent = cb.checked ? '켜짐' : '꺼짐'; log(id + (cb.checked ? ' 켬 — 다음 수집(30분 안)부터 가져옵니다. 바로 가져오려면 [지금 수집]' : ' 끔 — 화면에서 즉시 빠지고, 다음 수집 때 저장된 글도 숨깁니다')); }
+        try {
+          try { await setDoc(doc(db, 'ext_sources', id), { enabled: !!cb.checked, updatedAt: serverTimestamp() }, { merge: true }); }
+          catch (e1) { await callExtAdmin({ action: 'setEnabled', source: id, enabled: !!cb.checked }); }   // 12-17d: 방식이 contact 인 문서는 규칙이 받지 않는다 — 서버 함수로 한 번 더
+          const stEl = cb.closest('.ext-sw') && cb.closest('.ext-sw').querySelector('.ext-sw-state'); if (stEl) stEl.textContent = cb.checked ? '켜짐' : '꺼짐'; log(id + (cb.checked ? ' 켬 — 다음 수집(30분 안)부터 가져옵니다. 바로 가져오려면 [지금 수집]' : ' 끔 — 화면에서 즉시 빠지고, 다음 수집 때 저장된 글도 숨깁니다')); }
         catch (err) { log(id + ' 저장 실패: ' + (err.message || err)); cb.checked = !cb.checked; }
         cb.disabled = false;
       });

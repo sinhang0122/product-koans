@@ -4,6 +4,7 @@
 //  - 사이트 모드(ext_sources.mode):
 //      'full' — 카드를 누르면 KoAus 안 상세창(본문·올린 시각·동네·가격·전화(로그인 회원만)·문자 보내기·원문 보기). 선브리즈번.
 //      'link' — 카드를 누르면 out.html 을 거쳐 원문으로(뒤로가기 한 번에 KoAus 목록).
+//      'contact'(12-17d, 퀸비전) — 본문은 없다. 전화가 있는 글(hasPhone)은 글 창([문자 보내기] [전화] [원문 보기], 전화번호는 로그인 회원만), 없는 글은 link 처럼 원문으로.
 //  - 데이터: ext_posts(서버 함수가 쓴 것, visible 만 읽힘) 최신 200건 + ext_sources(스위치·모드) + stats/public(숫자판) + ext_private(전화, 로그인 회원만).
 //  - 꺼진 사이트(enabled:false)는 여기서 즉시 뺀다(서버는 다음 수집 때 숨김).
 //  - 페이지 쪽 연결: window.koausExt.last[board] 와 'koaus:ext-posts' 이벤트(detail {board, posts}). 카드 빌더는 p.ext 면 koausExt.cardHtml(p), 클릭은 koausExt.open(id).
@@ -37,7 +38,8 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
   const $ = (sel, root) => (root || document).querySelector(sel);
 
   const api = { board: BOARD, last: {}, raw: {}, ads: {}, adsRaw: {}, byId: Object.create(null), sources: {}, stats: null, ready: null };   // 12-15c: ads — 광고 형식 사이트의 글(지도 핀 전용)   // 11-15: byId 는 프로토타입 없는 객체(id 'constructor' 같은 값으로 속이지 못하게)
-  const modeOf = src => ((api.sources[src] || {}).mode === 'full' ? 'full' : 'link');
+  const normMode = m => (m === 'full' ? 'full' : m === 'contact' ? 'contact' : 'link');   // 12-17d: 'contact' = 본문 없이 문자 · 전화만
+  const modeOf = src => normMode((api.sources[src] || {}).mode);
 
   // ── 12-17(사용자 "우리 기기에 저장된 거랑 다 같이 동시에 바로 보여졌으면 좋겠어 딜레이 없이") ─────────────
   //   전에는 가져온 글이 서버를 세 번 차례로 읽은 뒤에야(ext_sources → stats → ext_posts) 나왔다 — 우리 글보다 2초쯤 늦었다.
@@ -51,7 +53,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
   function seedSaved(board) {
     try {
       const raw = JSON.parse(localStorage.getItem(SRC_KEY) || 'null');
-      if (raw && typeof raw === 'object' && !Array.isArray(raw)) { const out = {}; Object.keys(raw).slice(0, 20).forEach(k => { const v = raw[k] || {}; out[k] = { id: k, enabled: v.enabled !== false, mode: v.mode === 'full' ? 'full' : 'link' }; }); api.sources = out; }
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) { const out = {}; Object.keys(raw).slice(0, 20).forEach(k => { const v = raw[k] || {}; out[k] = { id: k, enabled: v.enabled !== false, mode: normMode(v.mode) }; }); api.sources = out; }
     } catch (_) {}
     try {
       const key = STORE_OF[board]; if (!key) return;
@@ -175,7 +177,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
       const snap = await getDocs(query(collection(db, 'ext_sources'), limit(20)));
       const out = {}; snap.forEach(d => { out[d.id] = Object.assign({ id: d.id }, d.data() || {}); });
       api.sources = out;
-      try { const keep = {}; Object.keys(out).forEach(k => { keep[k] = { enabled: out[k].enabled !== false, mode: out[k].mode === 'full' ? 'full' : 'link' }; }); localStorage.setItem(SRC_KEY, JSON.stringify(keep)); } catch (_) {}   // 12-17
+      try { const keep = {}; Object.keys(out).forEach(k => { keep[k] = { enabled: out[k].enabled !== false, mode: normMode(out[k].mode) }; }); localStorage.setItem(SRC_KEY, JSON.stringify(keep)); } catch (_) {}   // 12-17
     } catch (e) { console.warn('[koaus-ext] sources 실패', e); }
     return api.sources;
   }
@@ -394,7 +396,7 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
     ovl.classList.add('open'); document.body.style.overflow = 'hidden';
     try { if (window.koausExtTrack) window.koausExtTrack(p); } catch (_) {}
   }
-  // 글 하나 열기 — full 모드면 상세창, link 모드면 원문(out.html)
+  // 글 하나 열기 — full 모드면 상세창, link 모드면 원문(out.html), contact 모드면 전화가 있는 글만 상세창
   async function open(idOrPost) {
     // 11-15(보안): 객체로 받아도 id 로 우리 목록에서 다시 찾는다. 주소는 p.outUrl 을 쓰지 않고 여기서 만든다(javascript: 주소 차단).
     const id = (idOrPost && typeof idOrPost === 'object') ? String(idOrPost.id || '') : String(idOrPost || '');
@@ -404,7 +406,8 @@ import { getFirestore, collection, query, where, orderBy, limit, getDocs, doc, g
     }
     if (!p) return false;
     if (p.adOnly) { window.location.href = 'out.html?id=' + encodeURIComponent(p.docId) + '&c=ads'; return true; }   // 12-15c: 지도 핀 전용 글은 언제나 원문으로
-    if (modeOf(p.source) === 'full') openModal(p); else window.location.href = 'out.html?id=' + encodeURIComponent(p.docId);
+    const md = modeOf(p.source);   // 12-17d: 'contact' — 전화가 있는 글만 글 창(문자 · 전화 단추), 없으면 원문으로
+    if (md === 'full' || (md === 'contact' && p.hasPhone)) openModal(p); else window.location.href = 'out.html?id=' + encodeURIComponent(p.docId);
     return true;
   }
   const go = open;
