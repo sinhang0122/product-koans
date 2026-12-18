@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://www.google.com" />
   <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="koaus-v2.css?v=1215b" />   <!-- 12-15a: 목록 화면 새 모양(모바일) — style.css 뒤에 실어 덮어쓴다 -->
+  <link rel="stylesheet" href="koaus-v2.css?v=1218a" />   <!-- 12-15a: 목록 화면 새 모양(모바일 · 12-18a 컴퓨터 화면) — style.css 뒤에 실어 덮어쓴다 -->
   <script src="koaus-living.js?v=1217e"></script>   <!-- 12-17e: 리빙 통합(쉐어 + 렌트, 모바일만) — 종류 줄 · 렌트 남색 · 글쓰기의 종류 고르기. 첫 그림 전에 실려야 해서 defer 를 쓰지 않는다 -->
   <style>
     /* InfoWindow 기본 닫기 헤더 숨김 — 자체 .iw-close ✕가 대신함 (세로 압축) */
@@ -100,7 +100,7 @@
   <script src="koaus-price-range.js?v=1214a" defer></script>   <!-- 11-28b: 상세 필터의 가격 범위 — 이중 슬라이더 + 가격대 막대그래프(쉐어 · 렌트). 화면과 짝이라 주소에 v -->
   <script src="koaus-post-ticket.js" defer></script>   <!-- 11-26c: 글 등록 표 — 11-27a: 게시판마다 하루(시드니 시각) 4건 · 세 게시판 모두(규칙과 짝) -->
   <script src="koaus-state-pick.js?v=1214a" defer></script>
-  <script src="koaus-v2.js?v=1215b" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
+  <script src="koaus-v2.js?v=1218a" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-role.js?v=1127b"></script>   <!-- 2026-10 ①-2: Living/Job 역할 선택(로그인 뒤 한 번). 11-27b: 도구줄 규칙이 바뀌어 v 를 붙였다(예전 파일이 한 시간 남는 것을 막는다) -->
   <script type="module" src="koaus-ext.js?v=1217f"></script>   <!-- 11-05: 다른 한인 사이트 글(출처 표시·원문 이동). 11-28a: 카드 모양이 바뀌어 v 를 붙였다(js 는 한 시간 캐시). 11-28e: 카드 구석의 작은 날짜 · 상세의 날짜 — 예전 파일이 남으면 가져온 글 카드에만 날짜가 없다 -->
@@ -3685,6 +3685,7 @@
 
   <script type="module" src="koaus-pinned.js"></script>
   <script src="hero-banner.js" defer></script>
+  <script src="koaus-hero-stats.js?v=1218a" defer></script>   <!-- 12-18a: 배너를 본 수 · 누른 수(숫자만 서버로 보낸다 — 누가 봤는지는 보내지 않는다) -->
   <script src="koaus-map-header.js?v=1217e" defer></script>
   <script type="module" src="koaus-living-feed.js?v=1217e"></script>   <!-- 12-17e: [전체]에 섞을 렌트 글을 새로 받는다 -->
   <script src="koaus-tabbar.js?v=1128b" defer></script>

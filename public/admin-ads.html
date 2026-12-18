@@ -515,6 +515,7 @@ function hbRenderList(){
     +        '<span class="switch"><input type="checkbox" data-f="house" '+(d.house===true?'checked':'')+'> 하우스</span> '
     +        '<span class="badge '+(live?'on':'off')+'">'+(live?'노출 중':(active?'기간 외':'꺼짐'))+'</span>'
     +        (d.videoUrl ? ' <span class="badge on">영상</span>' : '') + (d.durationSec ? ' <span class="badge off">'+esc(d.durationSec)+'초</span>' : '') + '</div>'
+    +     '<div class="full hbstat" data-stat="'+esc(d.id)+'" style="font-size:12.5px;color:#555;" title="본 수: 배너가 화면에 1~2초 넘게 보였을 때, 기기마다 하루 한 번. 누른 수: 배너를 누른 횟수. 12-18a 를 올린 뒤부터 셉니다.">본 수 · 누른 수 불러오는 중…</div>'
     +   '</div>'
     +   '<div class="ops">'
     +     '<button class="btn primary" data-act="save">저장</button>'
@@ -528,6 +529,23 @@ function hbRenderList(){
     item.querySelector('[data-act="save"]').onclick = function(){ hbSaveItem(item, id); };
     item.querySelector('[data-act="del"]').onclick  = function(){ hbDelItem(id); };
   });
+  hbLoadStats();
+}
+// 12-18a: 배너를 본 수 · 누른 수 — 서버 함수 heroHit 가 hero_stats 에 적고, 여기서는 extAdmin 의 heroStats(관리자만)로 읽는다(규칙에 hero_stats 의 match 가 없어 바로 읽을 수는 없다).
+//   숫자는 대략의 값이다: 로그인 없이 세고, 본 수는 화면이 기기마다 하루 한 번만 보낸다. 날짜는 브리즈번 기준.
+function hbLoadStats(){
+  var els = $('hbList').querySelectorAll('[data-stat]'); if (!els.length) return;
+  var ids = Array.prototype.map.call(els, function(el){ return el.getAttribute('data-stat'); });
+  var fail = function(why){ Array.prototype.forEach.call(els, function(el){ el.textContent = '본 수 · 누른 수를 불러오지 못했습니다 (' + why + ')'; }); };
+  var u = auth && auth.currentUser; if (!u) { fail('로그인 필요'); return; }
+  u.getIdToken().then(function(tok){
+    return fetch('https://australia-southeast1-koaus-f564c.cloudfunctions.net/extAdmin', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ data: { action: 'heroStats', ids: ids } }) });
+  }).then(function(r){ return r.json().then(function(j){ if (!r.ok || !j || !j.result) throw new Error((j && j.error && (j.error.status || j.error.message)) || ('HTTP ' + r.status)); return j.result; }); })
+  .then(function(res){
+    var n = function(o, k){ return (o && typeof o[k] === 'number') ? o[k] : 0; };
+    Array.prototype.forEach.call(els, function(el){ var st = (res.stats || {})[el.getAttribute('data-stat')] || {};
+      el.textContent = '본 수 ' + n(st, 'v') + ' · 누른 수 ' + n(st, 'c') + '   (오늘 ' + n(st.today, 'v') + ' · ' + n(st.today, 'c') + ' / 최근 7일 ' + n(st.week, 'v') + ' · ' + n(st.week, 'c') + ')'; });
+  }).catch(function(e){ fail(String((e && e.message) || '오류').slice(0, 60)); });
 }
 
 /* ── 저장 — 현재 탭의 슬롯 키만 갱신, 다른 주 배정은 그대로 ── */

@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════════
-   KoAus · 새 모양(v2) — 쉐어 · 렌트 · 구인의 목록 화면, 모바일(768px 이하)만  (12-15a)
+   KoAus · 새 모양(v2) — 쉐어 · 렌트 · 구인의 목록 화면  (12-15a 모바일 · 12-18a 컴퓨터 화면)
    ─ 사용자 결정(12-14): 시안 "쉐어 목록 화면 — 지금과 시안"대로 진행, 히어로 배너는 맨 위(시안 ①).
    ─ 규칙 5개: ① 라벨은 한글만(List View · Map View → 목록 · 지도 — 화면 파일에서 고침)
                ② 테두리 대신 옅은 면   ③ 검정은 한 곳만(지금 보고 있는 보기)
@@ -10,14 +10,14 @@
        (11-28a 에는 "사진이 없는 글은 그림 칸을 두지 않는다"였다 — 12-14 시안에서 다시 넣기로 함.) 구인 목록에는 두지 않는다.
      · 검색: 범위 고르기 · [검색] 단추를 모바일에서 감춘다(범위는 '제목 + 내용' 그대로, 자판의 검색/Enter 로 찾는다).
      · "← 홈으로" · 게시판 부제는 모바일에서 감춘다(아래 탭의 '홈').
-   ─ 이 파일은 accom · rent · jobs 만 싣는다(style.css 뒤에). 컴퓨터 화면(769px 이상)은 건드리지 않는다.
+   ─ 이 파일은 accom · rent · jobs 만 싣는다(style.css 뒤에). 묶음 셋: 모바일(768px 이하) · 컴퓨터 화면(769px 이상, 12-18a) · 배너가 있을 때의 배치(900px 이상, 12-18a).
    ─ 어두운 화면: 색은 아래 --kv2-* 변수로만 쓴다.
    ══════════════════════════════════════════════════════════════════ */
 :root{--kv2-bg:#ffffff;--kv2-fill:#f3f4f6;--kv2-fill2:#f7f7f8;--kv2-line:#eeeeee;--kv2-sub:#767676;--kv2-ink:#111111;--kv2-on:#ffffff;}
 :root[data-theme="dark"]{--kv2-bg:#000000;--kv2-fill:#26282c;--kv2-fill2:#1f2124;--kv2-line:#2e3035;--kv2-sub:#a3a7ae;--kv2-ink:#f4f4f5;--kv2-on:#111111;}
 
 /* 12-15b: koaus-v2.js 가 만들어 두는 것 — 컴퓨터 화면에서는 보이지 않는다(아래 모바일 묶음에서만 켠다) */
-.kv2-chips,.kv2-detail-title{display:none;}
+.kv2-chips,.kv2-detail-title{display:none;}   /* 아래 두 묶음(모바일 · 컴퓨터 화면)에서 켠다 */
 
 @media (max-width:768px){
   /* 화면 양옆 여백은 16px 하나로(아래 조각들은 옆 여백을 따로 두지 않는다). 조각 사이 간격은 각자의 위 여백으로 */
@@ -207,4 +207,228 @@
   :root[data-theme="dark"] body .koaus-maphead .kmh-filter{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23eee' stroke-width='2.2' stroke-linecap='round'><path d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12'/><circle cx='16' cy='6' r='2'/><circle cx='10' cy='12' r='2'/><circle cx='18' cy='18' r='2'/></svg>");}
   html body .koaus-maphead .kmh-filter > *{display:none;}
   html.koaus-area-on body .koaus-maphead .kmh-filter::after{content:"";display:block;position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--kv2-ink);margin:0;}
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   12-18a: 컴퓨터 화면(769px 이상) — 모바일과 같은 규칙 5개. 아래 앞부분은 위 모바일 묶음의 "모양" 규칙을 그대로 옮겨 적은 것이고
+   (틀을 바꾸는 규칙 — 화면 가득 뜨는 상세 필터, 글 상세의 떠 있는 뒤로 단추 등 — 은 옮기지 않았다), 끝부분이 컴퓨터 화면에서만 다른 것이다.
+   ⚠️ 모바일 묶음의 모양 규칙을 고치면 여기도 같이 고친다(build-css.py 로 다시 만든다).
+   ══════════════════════════════════════════════════════════════════ */
+@media (min-width:769px){
+  html body .page-container > .koaus-hero:not([hidden]){width:auto;max-width:none;margin:8px 0 0;border-radius:14px;overflow:hidden;position:relative;}
+  html body .page-container > .koaus-hero .koaus-hero-pc .swiper{border-radius:0;box-shadow:none;}
+  html body .page-container > .koaus-hero:not([hidden]) + .notice-section{margin-top:8px;border-top:1px solid var(--kv2-line);}
+  html body .page-container > .koaus-hero:not([hidden]):not(:empty)::after{content:"광고";position:absolute;right:10px;top:9px;z-index:6;font:700 10.5px/1.5 var(--font,sans-serif);color:#fff;background:rgba(0,0,0,.42);border-radius:5px;padding:0 6px;pointer-events:none;}
+  /* ── 공지 줄: 얇은 한 줄 ── */
+  html body .notice-section{margin:0 -16px;padding:0;background:var(--kv2-fill2);border:0;border-bottom:1px solid var(--kv2-line);border-radius:0;}
+  html body .notice-section .notice-row{min-height:0;height:34px;padding:0 12px 0 16px;gap:8px;border:0;background:transparent;border-radius:0;box-shadow:none;align-items:center;}
+  html body .notice-section .notice-badge{font-size:0;padding:2px 6px;border-radius:5px;background:var(--kv2-fill);color:var(--kv2-ink);border:0;letter-spacing:0;}
+  html body .notice-section .notice-badge::after{content:"공지";font:800 11px/1.5 var(--font,sans-serif);}
+  html body .notice-section .ticker-sep{display:none;}
+  html body .notice-section .ticker-sponsor{font-size:12.5px;font-weight:700;color:var(--kv2-ink);background:transparent;padding:0;}
+  html body .notice-section .ticker-fixed{background:transparent;gap:8px;padding:0;border:0;}
+  html body .notice-section .ticker-content{font-size:12.5px;color:var(--kv2-sub);font-weight:500;}
+  html body .notice-section .ticker-nav-group{border:0;background:transparent;gap:0;}
+  html body .notice-section .ticker-nav{width:24px;height:28px;border:0;background:transparent;color:var(--kv2-sub);font-size:16px;padding:0;min-width:0;border-radius:0;box-shadow:none;}
+  /* ── 제목 줄: 게시판 이름 + 글 수. 부제 · 홈으로는 감춘다 ── */
+  html body .page-header{margin:10px 0 0;padding:0;border:0;min-height:0;align-items:baseline;}
+  html body .page-header .page-title{font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.25;margin:0;display:inline;}
+  html body .page-header .page-subtitle,html body .page-header .page-back{display:none !important;}
+  html body .page-header .board-count{display:inline;margin:0 0 0 8px;padding:0;font-size:13px;font-weight:600;color:var(--kv2-sub);background:transparent;border:0;}
+  /* ── 검색: 옅은 칸 하나 ── */
+  html body .koaus-search-bar{margin:8px 0 0;width:auto;max-width:none;padding:0;border:0;background:transparent;}
+  html body .koaus-search-bar .koaus-search-row{display:flex;gap:8px;align-items:center;position:relative;margin:0;padding:0;}
+  html body .koaus-search-bar .koaus-search-scope,html body .koaus-search-bar .koaus-search-btn{display:none !important;}
+  html body .koaus-search-bar .koaus-search-input{flex:1;min-width:0;height:46px;border:0;border-radius:12px;background:var(--kv2-fill) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><path d='m20 20-3.500-3.500'/></svg>") no-repeat 14px center/18px 18px;padding:0 40px 0 40px;font-size:15px;color:var(--kv2-ink);box-shadow:none;outline:0;margin:0;width:auto;-webkit-appearance:none;appearance:none;}
+  html body .koaus-search-bar .koaus-search-input::placeholder{color:#8a8f98;}
+  html body .koaus-search-bar .koaus-search-clear:not([hidden]){position:absolute;right:8px;top:8px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--kv2-sub);font-size:14px;padding:0;min-width:0;}
+  /* ── 보기 전환 + 상세 필터 ── */
+  html body .accom-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0;padding:0;border:0;background:transparent;}
+  html body .accom-controls .view-toggle{flex:1 1 calc(100% - 54px);min-width:0;display:flex;background:var(--kv2-fill);border:0;border-radius:12px;padding:4px;gap:0;height:46px;box-shadow:none;overflow:visible;}
+  html body .accom-controls .view-toggle .view-btn{flex:1 1 0;height:38px;border:0;border-radius:9px;background:transparent;color:var(--kv2-sub);font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;padding:0;min-width:0;box-shadow:none;}
+  html body .accom-controls .view-toggle .view-btn.active{background:var(--kv2-ink);color:var(--kv2-on);}
+  html body .accom-controls .accom-ctrl-actions{display:contents;}
+  html body .accom-controls #filterModalBtn{order:2;flex:0 0 46px;width:46px;height:46px;min-width:0;padding:0;border:0;border-radius:12px;font-size:0;color:transparent;position:relative;box-shadow:none;
+    background:var(--kv2-fill) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23222' stroke-width='2.2' stroke-linecap='round'><path d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12'/><circle cx='16' cy='6' r='2'/><circle cx='10' cy='12' r='2'/><circle cx='18' cy='18' r='2'/></svg>") no-repeat center/20px 20px;}
+  :root[data-theme="dark"] body .accom-controls #filterModalBtn{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23eee' stroke-width='2.2' stroke-linecap='round'><path d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12'/><circle cx='16' cy='6' r='2'/><circle cx='10' cy='12' r='2'/><circle cx='18' cy='18' r='2'/></svg>");}
+  html.koaus-area-on body .accom-controls #filterModalBtn::after{content:"";position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--kv2-ink);margin:0;font-size:0;}
+  /* 글쓰기 · 역할 단추(있을 때만): 다음 줄에 */
+  html body .accom-controls .accom-ctrl-actions > :not(#filterModalBtn){order:5;flex:1 1 0;height:42px;border-radius:12px;font-size:14px;font-weight:700;padding:0 10px;min-width:0;}
+  html body .accom-controls .accom-ctrl-actions > .board-write-btn--ghost:not(#filterModalBtn){background:var(--kv2-fill);border:0;color:var(--kv2-ink);}
+  html body .accom-controls > .board-count{order:4;flex:1 0 100%;font-size:12.5px;color:var(--kv2-sub);font-weight:600;margin:0;padding:0;background:transparent;border:0;}
+  html body .accom-controls .koaus-state-sel{display:none !important;}
+  /* ── 프로필 안내: 옅은 한 덩어리 ── */
+  html body .koaus-seeker-entry{margin:10px 0 0;padding:10px 14px;border:0;border-radius:12px;background:var(--kv2-fill2);display:flex;flex-direction:row;align-items:center;gap:10px;box-shadow:none;text-decoration:none;}
+  html body .koaus-seeker-entry .kse-text{flex:1;min-width:0;font-size:13px;line-height:1.5;color:var(--kv2-sub);font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  html body .koaus-seeker-entry .kse-text strong{color:var(--kv2-ink);font-weight:700;}
+  html body .koaus-seeker-entry .kse-cta{flex:0 0 auto;font-size:13.5px;font-weight:800;color:var(--kv2-ink);white-space:nowrap;margin:0;padding:0;background:transparent;border:0;}
+  /* ── 글 목록: 줄 사이를 얇은 선으로 ── */
+  html body #listView{margin:0;padding:0;}
+  html body #postGrid,html body #postList{display:block;gap:0;margin:0;padding:0;}
+  html body #postGrid > .accom-card,html body #postList > .accom-card{display:flex;gap:12px;align-items:flex-start;margin:0;padding:12px 2px;border:0;border-bottom:1px solid var(--kv2-line);border-radius:0;background-color:transparent;box-shadow:none;max-width:none;min-height:0;position:relative;transform:none;}
+  html body #postGrid > .accom-card .accom-card-thumb,html body #postList > .accom-card .accom-card-thumb{flex:0 0 84px;width:84px;height:84px;border-radius:10px;overflow:hidden;margin:0;background:var(--kv2-fill);}
+  html body #postGrid > .accom-card .accom-card-thumb img,html body #postList > .accom-card .accom-card-thumb img{width:100%;height:100%;object-fit:cover;display:block;border-radius:0;}
+  /* 사진 없는 글(쉐어 · 렌트): 같은 자리에 집 그림 칸 */
+  html body #postGrid > .accom-card.no-thumb{padding-left:98px;background-repeat:no-repeat;background-position:2px 12px;background-size:84px 84px;min-height:109px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 84'><rect width='84' height='84' rx='10' fill='%23f3f4f6'/><g fill='none' stroke='%23b6bac1' stroke-width='1.8' stroke-linejoin='round'><path d='M30 41 42 31l12 10v13H30z'/><path d='M39 54v-7h6v7'/></g></svg>");}
+  :root[data-theme="dark"] body #postGrid > .accom-card.no-thumb{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 84'><rect width='84' height='84' rx='10' fill='%2326282c'/><g fill='none' stroke='%236b7078' stroke-width='1.8' stroke-linejoin='round'><path d='M30 41 42 31l12 10v13H30z'/><path d='M39 54v-7h6v7'/></g></svg>");}
+  html body #postGrid > .accom-card .accom-card-info,html body #postList > .accom-card .accom-card-info{flex:1;min-width:0;padding:0;margin:0;display:block;}
+  html body #postGrid > .accom-card .accom-card-row1,html body #postList > .accom-card .accom-card-row1{display:flex;align-items:flex-start;gap:6px;margin:0;padding:0;}
+  html body #postGrid > .accom-card .accom-card-title2,html body #postList > .accom-card .accom-card-title2{flex:1;min-width:0;font-size:15.5px;font-weight:700;letter-spacing:-.02em;line-height:1.35;color:var(--kv2-ink);margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;}
+  html body #postGrid > .accom-card .bookmark-btn,html body #postList > .accom-card .bookmark-btn{color:var(--kv2-sub);}
+  html body #postGrid > .accom-card .bookmark-btn.is-saved,html body #postList > .accom-card .bookmark-btn.is-saved{color:var(--kv2-ink);}
+  html body #postGrid > .accom-card .ext-tag,html body #postList > .accom-card .ext-tag{font-size:11px;font-weight:600;color:var(--kv2-sub);background:var(--kv2-fill);border:0;border-radius:6px;padding:1px 6px;white-space:nowrap;}
+  /* 둘째 줄: 동네 · 주 · 날짜(작은 글씨) → 가격(굵게). DOM 순서는 그대로, 보이는 순서만 바꾼다 */
+  html body #postGrid > .accom-card .accom-card-row2,html body #postList > .accom-card .accom-card-row2{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0;row-gap:0;margin:4px 0 0;padding:0;font-size:12.5px;color:var(--kv2-sub);}
+  html body #postGrid > .accom-card .accom-card-price-wrap,html body #postList > .accom-card .accom-card-price-wrap{display:contents;}
+  html body #postGrid > .accom-card .accom-card-sub,html body #postList > .accom-card .accom-card-sub{order:1;flex:0 1 auto;min-width:0;font-size:12.5px;font-weight:500;color:var(--kv2-sub);margin:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%;text-align:left;}
+  html body #postGrid > .accom-card .accom-card-state,html body #postList > .accom-card .accom-card-state{order:2;font-size:12.5px;font-weight:500;color:var(--kv2-sub);margin:0;padding:0;background:transparent;border:0;letter-spacing:0;}
+  html body #postGrid > .accom-card .accom-card-date,html body #postList > .accom-card .accom-card-date{order:3;font-size:12.5px;font-weight:500;color:var(--kv2-sub);opacity:1;margin:0;padding:0;position:static;white-space:nowrap;}
+  html body #postGrid > .accom-card .accom-card-sub + .accom-card-date::before,html body #postList > .accom-card .accom-card-sub + .accom-card-date::before,
+  html body #postGrid > .accom-card .accom-card-row2 > .accom-card-date:not(:first-child)::before,html body #postList > .accom-card .accom-card-row2 > .accom-card-date:not(:first-child)::before{content:"·";margin:0 4px;}
+  html body #postGrid > .accom-card .accom-card-state::before,html body #postList > .accom-card .accom-card-state::before{content:"·";margin:0 4px;}
+  html body #postGrid > .accom-card .accom-price,html body #postList > .accom-card .accom-price,
+  html body #postGrid > .accom-card .accom-card-find,html body #postList > .accom-card .accom-card-find{order:9;flex:1 0 100%;margin:5px 0 0;padding:0;font-size:16.5px;font-weight:800;letter-spacing:-.01em;color:var(--kv2-ink);background:transparent;border:0;text-align:left;line-height:1.3;}
+  html body #postGrid > .accom-card .accom-price small,html body #postList > .accom-card .accom-price small{font-size:12.5px;font-weight:600;color:var(--kv2-sub);}
+  html body .pagination{margin:16px 0 8px;}
+  html body .filter-modal .filter-modal-header{position:sticky;top:0;z-index:3;flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;height:56px;min-height:56px;margin:0;padding:0 8px 0 16px;border:0;border-bottom:1px solid var(--kv2-line);background:var(--kv2-bg);}
+  html body .filter-modal .filter-modal-title{font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--kv2-ink);}
+  html body .filter-modal .filter-modal-title em{display:none;}
+  html body .filter-modal .filter-modal-close{width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--kv2-ink);font-size:18px;padding:0;box-shadow:none;}
+  html body .filter-modal .koaus-area-now:not([hidden]){margin:14px 16px 0;padding:10px 12px;border:0;border-radius:12px;background:var(--kv2-fill2);}
+  html body .filter-modal .filter-section{flex:0 0 auto;margin:0;padding:20px 16px 0;border:0;background:transparent;}
+  html body .filter-modal .filter-section:empty,html body .filter-modal .filter-section:has(> .recent-searches:empty:only-child){display:none;}
+  html body .filter-modal .filter-section-label{display:flex;align-items:baseline;gap:8px;margin:0 0 10px;padding:0;font-size:15px;font-weight:800;letter-spacing:-.01em;text-transform:none;color:var(--kv2-ink);}
+  html body .filter-modal .dual-range-label{font-size:13px;font-weight:600;color:var(--kv2-sub);text-transform:none;letter-spacing:0;margin:0;}
+  html body .filter-modal input.write-input,html body .filter-modal select.write-input{height:46px;border:0;border-radius:12px;background-color:var(--kv2-fill);color:var(--kv2-ink);font-size:15px;box-shadow:none;outline:0;}
+  html body .filter-modal input.write-input{padding:0 14px;}
+  html body .filter-modal input.write-input::placeholder{color:#8a8f98;}
+  html body .filter-modal .price-input-row{gap:8px;margin:0 0 6px;}
+  html body .filter-modal .price-input-cell{border:0;border-radius:12px;background:var(--kv2-fill);height:44px;box-shadow:none;}
+  html body .filter-modal .price-input-cell .price-num-input{background:transparent;border:0;font-size:15px;font-weight:700;color:var(--kv2-ink);}
+  /* 누르는 단추: 고르는 칸(select)에서 만든 것(.kv2-chips) · 렌트의 .filter-pill · .toggle-pill */
+  html body .filter-modal select.kv2-chipped{position:absolute !important;width:1px !important;height:1px !important;padding:0 !important;margin:-1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;white-space:nowrap !important;border:0 !important;opacity:0 !important;pointer-events:none !important;}
+  html body .filter-modal .kv2-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;}
+  html body .filter-modal .filter-pills,html body .filter-modal .toggle-pills,html body .filter-modal .toggle-pill-row{display:flex;flex-wrap:wrap;gap:8px;}
+  html body .filter-modal .kv2-chip,html body .filter-modal .filter-pill,html body .filter-modal .toggle-pill{display:inline-flex;align-items:center;justify-content:center;height:40px;min-width:0;margin:0;padding:0 15px;border:0;border-radius:20px;background:var(--kv2-fill);color:var(--kv2-ink);font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1;box-shadow:none;cursor:pointer;white-space:nowrap;}
+  html body .filter-modal .kv2-chip.on,html body .filter-modal .filter-pill.active,html body .filter-modal .toggle-pill.active,html body .filter-modal .toggle-pill:has(input:checked){background:var(--kv2-ink);color:var(--kv2-on);font-weight:700;}
+  html body .filter-modal .seg-group{display:flex;flex-wrap:wrap;gap:8px;border:0;border-radius:0;background:transparent;padding:0;overflow:visible;}
+  html body .filter-modal .seg-btn{flex:0 0 auto;height:40px;min-width:46px;margin:0;padding:0 12px;border:0;border-radius:20px;background:var(--kv2-fill);color:var(--kv2-ink);font-size:14px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:none;}
+  html body .filter-modal .seg-btn.active{background:var(--kv2-ink);color:var(--kv2-on);font-weight:700;}
+  html body .filter-modal .toggle-pill input{position:absolute;opacity:0;width:0;height:0;margin:0;}
+  html body .filter-modal .recent-searches:not(:empty){margin-top:12px;}
+  html body .filter-modal .filter-modal-actions{position:sticky;bottom:0;z-index:3;flex:0 0 auto;display:flex;gap:8px;margin:auto 0 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--kv2-line);background:var(--kv2-bg);}
+  html body .filter-modal .filter-modal-actions::before{content:"";display:block;}
+  html body .filter-modal .filter-reset-btn{flex:0 0 96px;height:50px;border:0;border-radius:12px;background:var(--kv2-fill);color:var(--kv2-ink);font-size:15px;font-weight:700;padding:0;box-shadow:none;}
+  html body .filter-modal .filter-apply-btn{flex:1 1 auto;height:50px;border:0;border-radius:12px;background:var(--kv2-ink);color:var(--kv2-on);font-size:16px;font-weight:800;padding:0;box-shadow:none;}
+  html body .filter-modal > .filter-section:last-of-type{padding-bottom:24px;}
+  html body .rea-detail,html body .rea-detail .rea-scroll,html body .rea-detail .rea-content{background:var(--kv2-bg);}
+  html body .rea-detail .rea-content{display:flex;flex-direction:column;padding:18px 16px 24px;gap:0;}
+  html body .rea-detail .rea-content > *{flex:0 0 auto;}
+  html body .rea-detail .kv2-detail-title{order:-5;display:block;margin:0;font-size:21px;font-weight:800;letter-spacing:-.03em;line-height:1.32;color:var(--kv2-ink);word-break:keep-all;overflow-wrap:anywhere;}
+  html body .rea-detail .rea-addr-row{order:-4;margin:6px 0 0;padding:0;border:0;align-items:center;gap:6px;}
+  html body .rea-detail .rea-addr{font-size:14px;font-weight:500;color:var(--kv2-sub);}
+  html body .rea-detail .detail-addr-copy{width:30px;height:30px;border:0;border-radius:8px;background:var(--kv2-fill);color:var(--kv2-sub);}
+  html body .rea-detail .rea-price{order:-3;margin:14px 0 0;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.2;color:var(--kv2-ink);}
+  html body .rea-detail .rea-price .rea-price-unit{font-size:14px;font-weight:600;color:var(--kv2-sub);}
+  html body .rea-detail .rea-status{order:-2;margin:10px 0 0;padding:0;font-size:13px;font-weight:500;line-height:1.5;color:var(--kv2-sub);}
+  html body .rea-detail .rea-status strong{font-weight:700;color:var(--kv2-ink);}
+  html body .rea-detail .rea-summary{order:-1;margin:12px 0 0;padding:0 0 18px;border:0;border-bottom:1px solid var(--kv2-line);display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+  html body .rea-detail .rea-summary:empty{padding:0 0 6px;}
+  html body .rea-detail .rea-chip{height:28px;display:inline-flex;align-items:center;padding:0 10px;border:0;border-radius:8px;background:var(--kv2-fill);color:var(--kv2-ink);font-size:12.5px;font-weight:700;}
+  html body .rea-detail .detail-date-sm{font-size:12.5px;color:var(--kv2-sub);opacity:1;font-weight:500;margin-left:2px;}
+  html body .rea-detail .rea-section{margin:0;padding:20px 0 0;border:0;}
+  html body .rea-detail .rea-subtitle{margin:0 0 10px;font-size:16px;font-weight:800;letter-spacing:-.02em;color:var(--kv2-ink);}
+  html body .rea-detail .rea-map-wrap{border:0;border-radius:12px;overflow:hidden;background:var(--kv2-fill);}
+  html body .rea-detail .rea-loc-btns{display:flex;flex-direction:row;gap:8px;margin:8px 0 0;border:0;}
+  html body .rea-detail .rea-loc-btn{flex:1 1 0;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border:0;border-radius:12px;background:var(--kv2-fill);color:var(--kv2-ink);font-size:14px;font-weight:700;text-decoration:none;}
+  html body .rea-detail .rea-loc-btn em{display:none;}
+  html body .rea-detail .rea-desc{font-size:15px;line-height:1.65;color:var(--kv2-ink);}
+  html body .rea-detail .rea-more{margin:8px 0 0;height:40px;padding:0 14px;border:0;border-radius:12px;background:var(--kv2-fill);color:var(--kv2-ink);font-size:13.5px;font-weight:700;}
+  html body .rea-detail .rea-features{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none;}
+  html body .rea-detail .rea-feat{display:inline-flex;align-items:center;gap:6px;height:36px;margin:0;padding:0 12px;border:0;border-radius:10px;background:var(--kv2-fill);font-size:13.5px;font-weight:600;color:var(--kv2-ink);width:auto;}
+  html body .rea-detail .rea-owner-actions{margin:20px 0 0;gap:8px;}
+  html body .rea-detail .rea-owner-actions .detail-action-btn{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;height:44px;border:0;border-radius:12px;background:var(--kv2-fill);color:var(--kv2-ink);font-size:14px;font-weight:700;box-shadow:none;}
+  html body .rea-detail .rea-report{margin:22px 0 0;align-self:center;border:0;background:transparent;color:var(--kv2-sub);font-size:12.5px;text-decoration:underline;}
+  /* 아래 단추: 검정은 채팅 문의 하나, 나머지는 옅은 면 */
+  html body .rea-detail .rea-actionbar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--kv2-line);background:var(--kv2-bg);box-shadow:none;}
+  html body .rea-detail .rea-actionbar .contact-action-container{flex:1 1 100%;min-width:0;margin:0;padding:0;}
+  html body .rea-detail .rea-actionbar .contact-action-container:empty{display:none;}
+  html body .rea-detail .contact-action-grid{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;}
+  html body .rea-detail .contact-action-btn,html body .rea-detail .rea-contact-btn{flex:1 1 84px !important;min-width:0;height:50px;margin:0;padding:0 8px;border:0;border-radius:12px;background:var(--kv2-fill);color:var(--kv2-ink);font-size:14.5px;font-weight:700;box-shadow:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;}
+  html body .rea-detail .contact-action-btn--chat{order:9 !important;flex:2 1 150px !important;background:var(--kv2-ink);color:var(--kv2-on);font-size:15.5px;font-weight:800;}
+  html body .rea-detail .rea-contact-btn.koaus-ca-dup{display:none;}
+
+  /* ── 컴퓨터 화면에서만 다른 것 ── */
+  html body .page-container{display:flex;flex-direction:column;max-width:1100px;margin:0 auto;padding:0 24px 72px;gap:0;}
+  html body .page-container > .koaus-hero:not([hidden]){margin:14px 0 0;}
+  html body .notice-section{margin:14px 0 0;border:0;border-radius:10px;}
+  html body .page-container > .koaus-hero:not([hidden]) + .notice-section{margin-top:12px;border-top:0;}
+  html body .notice-section .notice-row{height:38px;padding:0 10px 0 14px;}
+  html body .notice-section .ticker-sponsor,html body .notice-section .ticker-content{font-size:13px;}
+  html body .page-header{margin:24px 0 0;}
+  html body .page-header .page-title{font-size:28px;}
+  html body .page-header .board-count{font-size:14px;margin-left:10px;}
+  html body .koaus-search-bar{margin:14px 0 0;}
+  html body .koaus-search-bar .koaus-search-input{height:48px;}
+  html body .accom-controls{margin:10px 0 0;}
+  html body .accom-controls .view-toggle{flex:0 0 260px;}
+  html body .accom-controls #filterModalBtn{flex:0 0 auto;width:auto;margin-right:auto;padding:0 18px 0 44px;font-size:14.5px;font-weight:700;color:var(--kv2-ink);background-position:16px center;cursor:pointer;}
+  html body .accom-controls #filterModalBtn > svg{display:none;}   /* 렌트의 단추 안 그림 — 바탕 그림과 겹치지 않게 */
+  html body .accom-controls .accom-ctrl-actions > :not(#filterModalBtn){flex:0 0 auto;height:46px;padding:0 22px;font-size:14.5px;}
+  html body .koaus-seeker-entry{margin:12px 0 0;padding:12px 16px;}
+  html body .koaus-seeker-entry .kse-text{font-size:13.5px;-webkit-line-clamp:1;}
+  /* 글 목록: 두 줄로 나란히(모바일과 같은 카드) */
+  html body #postGrid,html body #postList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:44px;row-gap:0;margin:6px 0 0;}
+  html body #postGrid > .accom-card,html body #postList > .accom-card{padding:14px 2px;cursor:pointer;}
+  /* 12-18a(사용자 12-17 "사진 없는 글은 사진칸 없이 나오게하는게 기준"): 사진 없는 글은 사진 칸(집 그림) 없이 — 모바일(koaus-living.js)과 같게 */
+  html body #postGrid > .accom-card.no-thumb{padding-left:2px;background-image:none;min-height:0;}
+  html body .pagination{margin:24px 0 8px;}
+  /* 상세 필터: 가운데 창 */
+  html body .filter-overlay .filter-modal{width:520px;max-width:calc(100vw - 48px);height:auto;max-height:min(86vh,860px);margin:0;padding:0;border:0;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.24);background:var(--kv2-bg);display:flex;flex-direction:column;overflow-y:auto;}
+  html body .filter-modal .filter-modal-header{padding:0 12px 0 24px;height:60px;min-height:60px;}
+  html body .filter-modal .filter-section{padding:22px 24px 0;}
+  html body .filter-modal .koaus-area-now:not([hidden]){margin:16px 24px 0;}
+  html body .filter-modal .filter-modal-actions{padding:14px 24px;}
+  html body .filter-modal .kv2-chip,html body .filter-modal .filter-pill,html body .filter-modal .toggle-pill,html body .filter-modal .seg-btn{cursor:pointer;}
+  /* 글 상세: 왼쪽 사진 · 오른쪽 글(틀은 그대로). 오른쪽 위에는 닫기(✕)만, 제목은 글 안에 전체로 */
+  html body .rea-detail .rea-navbar{border:0;background:transparent;box-shadow:none;min-height:0;height:52px;padding:0 10px;justify-content:flex-end;}
+  html body .rea-detail .rea-navbar .rea-nav-title,html body .rea-detail .rea-navbar .rea-back{display:none !important;}
+  html body .rea-detail .rea-navbar .rea-nav-close{width:40px;height:40px;border:0;border-radius:50%;background:var(--kv2-fill);color:var(--kv2-ink);font-size:16px;}
+  html body .rea-detail .rea-content{padding:2px 28px 28px;}
+  html body .rea-detail .kv2-detail-title{font-size:24px;}
+  html body .rea-detail .rea-price{font-size:28px;}
+  html body .rea-detail .rea-actionbar{padding:14px 28px 18px;}
+}
+
+/* 12-18a: 컴퓨터 화면에서 배너가 떠 있을 때 — 배너를 제목 묶음 오른쪽에. 1100px 이상은 1.9배(553×215, 사용자 12-15 확정),
+   900~1099px 는 같은 배치에 배너만 작게(420×163). 배너가 없거나 화면이 900px 보다 좁으면 위 묶음대로 한 줄씩 가로로 쌓인다. */
+@media (min-width:900px){
+  /* 배너(18:7)를 제목 묶음 오른쪽에 — 1100px 이상 553×215(1.9배), 900~1099px 는 420×163. html.kv2-hero · html.kv2-acts 는 koaus-v2.js 가 붙인다 */
+  html.kv2-hero body .page-container{--kv2-bw:420px;display:grid;grid-template-columns:minmax(0,1fr) var(--kv2-bw);column-gap:28px;align-items:start;}
+  @media (min-width:1100px){html.kv2-hero body .page-container{--kv2-bw:553px;}}
+  html.kv2-hero body .page-container > *{grid-column:1 / -1;min-width:0;}
+  html.kv2-hero body .page-container > .koaus-hero:not([hidden]){grid-column:2;grid-row:1 / span 6;align-self:start;width:auto;max-width:none;margin:14px 0 0;}
+  html.kv2-hero body .page-container .accom-controls .view-toggle{flex:1 1 calc(100% - 150px);}
+  html.kv2-hero body .page-container .accom-controls #filterModalBtn{margin-right:0;}
+  /* 방문자(글 올리는 단추가 없다): 왼쪽에 공지 → 제목 → 검색 → [목록 | 지도] · 상세 필터. 안내 줄(내 조건 등록)은 그 아래 가로로 길게 */
+  html.kv2-hero:not(.kv2-acts) body .page-container{grid-template-rows:auto auto auto auto 1fr auto;}   /* 왼쪽이 배너보다 낮으면 남는 높이는 검색 줄이 받는다(검색 칸은 그 가운데) — 위 · 아래 끝이 배너와 맞는다 */
+  html.kv2-hero:not(.kv2-acts) body .page-container > .notice-section{grid-column:1;grid-row:1;margin-top:14px;}
+  html.kv2-hero:not(.kv2-acts) body .page-container > .page-header{grid-column:1;grid-row:2;}
+  html.kv2-hero:not(.kv2-acts) body .page-container > .accom-main-tabs{grid-column:1;grid-row:3;}
+  html.kv2-hero:not(.kv2-acts) body .page-container > .pinned-notice{grid-column:1;grid-row:4;}
+  html.kv2-hero:not(.kv2-acts) body .page-container > [data-koaus-search]{grid-column:1;grid-row:5;align-self:center;}
+  html.kv2-hero:not(.kv2-acts) body .page-container > .accom-controls{grid-column:1;grid-row:6;align-self:end;}
+  /* 글 올리는 사람(글쓰기 단추가 보인다): 공지는 배너 아래로. 왼쪽에 제목 → 검색 → 단추 두 줄 → 안내 줄 */
+  html.kv2-hero.kv2-acts body .page-container{grid-template-rows:auto auto auto 1fr auto auto;}
+  html.kv2-hero.kv2-acts body .page-container > .page-header{grid-column:1;grid-row:1;margin-top:15px;}
+  html.kv2-hero.kv2-acts body .page-container > .accom-main-tabs{grid-column:1;grid-row:2;}
+  html.kv2-hero.kv2-acts body .page-container > .pinned-notice{grid-column:1;grid-row:3;}
+  html.kv2-hero.kv2-acts body .page-container > [data-koaus-search]{grid-column:1;grid-row:4;align-self:center;}
+  html.kv2-hero.kv2-acts body .page-container .koaus-search-bar{margin-top:10px;}
+  html.kv2-hero.kv2-acts body .page-container > .accom-controls{grid-column:1;grid-row:5;align-self:end;margin-top:8px;}
+  html.kv2-hero.kv2-acts body .page-container > .koaus-seeker-entry{grid-column:1;grid-row:6;margin-top:8px;padding-top:8px;padding-bottom:8px;}
+  html.kv2-hero.kv2-acts body .page-container > .koaus-seeker-entry .kse-text{-webkit-line-clamp:2;}
+  html.kv2-hero.kv2-acts body .page-container > .notice-section{grid-column:2;grid-row:1 / span 6;align-self:end;margin:calc(var(--kv2-bw) * 7 / 18 + 26px) 0 0;}   /* 배너 높이 + 배너 위 14 + 사이 12 */
+  html.kv2-hero.kv2-acts body .page-container .accom-controls .accom-ctrl-actions > :not(#filterModalBtn){flex:1 1 calc(50% - 8px);justify-content:center;text-align:center;}
 }

@@ -25,6 +25,7 @@
 //           화면은 전화가 있는 글을 누르면 글 창([문자 보내기] [전화] [원문 보기])을, 없는 글은 전처럼 원문으로 보낸다.
 //           바꿀 때 상대 사이트를 다시 읽지 않는다(contactVault — ext_vault 의 번호로). openApplied 에 'contact' | 'contacting' 이 더해진다.
 //           저장은 extAdmin 의 setMode 로 한다(규칙은 mode 를 full · link 만 받는다 — 규칙을 고치지 않고 서버가 적는다). setEnabled 는 그 방식일 때 스위치가 쓰는 길.
+//  - 12-18a: 히어로 배너를 본 수 · 누른 수 — heroHit(callable, 로그인 없이) · extAdmin 의 heroStats(관리자). 맨 아래 묶음 참고.
 //  - 12-16a: 앱 푸시 — pushToken(callable) · pushOnChat · pushOnMail(Firestore 트리거). 맨 아래 묶음과 push-core.js 참고.
 //  - 12-14b: 유튜브 채널의 새 영상을 홈 영상 칸(videos)으로 — ytSync(3시간마다) · ytAdmin(관리자). 맨 아래 묶음과 yt.js 참고. 키는 Secret Manager 의 YT_API_KEY.
 //  - 지오코딩: suburbs-ko.js 사전(한글 동네 → 좌표)이 1순위. 사전에 없으면 GEOCODE_KEY(Geocoding API 전용 키 — 12-15c 부터 Secret Manager 의 것을 extScrape · extAdmin 에 연결. 전에는 functions-ext/.env)가 있을 때만 구글에 묻고 geo_cache 에 저장.
@@ -655,6 +656,7 @@ exports.extAdmin = onCall({ timeoutSeconds: 540, memory: '512MiB', secrets: [GEO
   const withStats = async r => { try { await refreshStats(); } catch (e) { logger.error('[ext] stats 실패', e); r.statsError = String((e && e.message) || e).slice(0, 300); } return r; };
   try {
     if (action === 'stats') return await refreshStats();
+    if (action === 'heroStats') return await heroStats((req.data || {}).ids);   // 12-18a: 배너를 본 수 · 누른 수(광고 관리 화면)
     // 12-12c: 글 하나만 내리기
     if (action === 'findPost') return await adminFind((req.data || {}).q);
     if (action === 'hidePost') return await withStats(await adminHide((req.data || {}).id, (req.data || {}).blockPhone === true));
@@ -1173,4 +1175,57 @@ exports.pushOnMail = onDocumentCreated({ document: 'mail_queue/{id}', timeoutSec
   } catch (e) { logger.warn('[push] mail 실패', String((e && e.code) || (e && e.message) || e).slice(0, 200)); }
 });
 
-module.exports._internal = { priceOf, genderOf, dayMs, minuteMs, todayStartMs, localPhone, cleanExtId, geoMem };   // 12-15c: geoMem — 시험이 기억해 둔 좌표를 비울 때
+// ═══════════════════════════════════════════════════════════════════
+//  12-18a: 히어로 배너를 본 수 · 누른 수 (사용자 12-15 "배너를 몇 명이 보고 눌렀는지 세는 기능 만들어줘")
+//   - 화면(koaus-hero-stats.js)이 heroHit 를 부른다. 로그인이 없어도 된다(방문자도 센다) — 그래서 숫자는 대략의 값이다(막으려 들면 부풀릴 수 있다).
+//   - 한 번 부를 때 배너 5개까지, 배너마다 본 것 1 · 누른 것 1 까지만 더한다. 없는 배너 id 는 버린다(hero_banners 에 있는 것만 — 10분 기억).
+//   - hero_stats/{배너 id}: 전체 { v, c } · hero_stats/{배너 id}_{YYYYMMDD}: 그 날(브리즈번 날짜) { v, c }.
+//   - 누가 봤는지는 적지 않는다(숫자만). "본 수"는 화면이 기기마다 하루 한 번만 보내므로 '하루에 본 기기 수'에 가깝다.
+//   - 읽기: 규칙(firestore.rules)에 hero_stats 의 match 가 없어 화면에서는 읽을 수 없다. 광고 관리 화면은 extAdmin 의 heroStats(관리자만)로 읽는다.
+// ═══════════════════════════════════════════════════════════════════
+const heroMem = new Map();   // 배너 id → { ok, at }
+async function heroKnown(id) {
+  const m = heroMem.get(id); if (m && Date.now() - m.at < 600000) return m.ok;
+  let ok = false; try { ok = (await db().collection('hero_banners').doc(id).get()).exists; } catch (_) { return false; }
+  heroMem.set(id, { ok, at: Date.now() }); if (heroMem.size > 500) heroMem.clear();
+  return ok;
+}
+const heroDay = ms => { const d = new Date(ms + 36000000); return String(d.getUTCFullYear()) + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0'); };   // 브리즈번(UTC+10) 날짜
+exports.heroHit = onCall({ timeoutSeconds: 20, memory: '256MiB', maxInstances: 5 }, async (req) => {
+  const raw = req.data && Array.isArray(req.data.hits) ? req.data.hits.slice(0, 20) : [];
+  const agg = new Map();
+  for (const h of raw) {
+    const id = String((h && h.id) || ''), t = h && h.t;
+    if (!/^[A-Za-z0-9_-]{6,40}$/.test(id) || (t !== 'v' && t !== 'c')) continue;
+    if (!agg.has(id)) { if (agg.size >= 5) continue; agg.set(id, { v: 0, c: 0 }); }
+    agg.get(id)[t] = 1;
+  }
+  let n = 0; const day = heroDay(Date.now());
+  for (const [id, a] of agg) {
+    if (!(await heroKnown(id))) continue;
+    const inc = { banner: id, updatedAt: TS.now() };
+    if (a.v) inc.v = FV.increment(1);
+    if (a.c) inc.c = FV.increment(1);
+    try {
+      await db().collection('hero_stats').doc(id).set(inc, { merge: true });
+      await db().collection('hero_stats').doc(id + '_' + day).set(Object.assign({ day }, inc), { merge: true });
+      n++;
+    } catch (e) { logger.warn('[hero] 적기 실패', id, e.message || e); }
+  }
+  return { ok: true, n };
+});
+// 관리자: 배너마다 전체 · 오늘 · 최근 7일(브리즈번 날짜)의 본 수 · 누른 수. 한 번에 30개까지
+async function heroStats(idsRaw) {
+  const ids = Array.from(new Set((Array.isArray(idsRaw) ? idsRaw : []).map(x => String(x || '')).filter(x => /^[A-Za-z0-9_-]{6,40}$/.test(x)))).slice(0, 30);
+  const col = db().collection('hero_stats'), stats = {}, now = Date.now();
+  const days = []; for (let i = 0; i < 7; i++) days.push(heroDay(now - i * 86400000));
+  const n = (sn, k) => { const d = sn.exists ? (sn.data() || {}) : {}; return typeof d[k] === 'number' ? d[k] : 0; };
+  for (const id of ids) {
+    const sn = await db().getAll(col.doc(id), ...days.map(d => col.doc(id + '_' + d)));
+    const week = { v: 0, c: 0 }; for (let i = 1; i < sn.length; i++) { week.v += n(sn[i], 'v'); week.c += n(sn[i], 'c'); }
+    stats[id] = { v: n(sn[0], 'v'), c: n(sn[0], 'c'), today: { v: n(sn[1], 'v'), c: n(sn[1], 'c') }, week };
+  }
+  return { stats };
+}
+
+module.exports._internal = { priceOf, genderOf, dayMs, minuteMs, todayStartMs, localPhone, cleanExtId, geoMem, heroMem, heroDay };   // 12-15c: geoMem — 시험이 기억해 둔 좌표를 비울 때

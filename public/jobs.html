@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://www.google.com" />
   <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="koaus-v2.css?v=1215b" />   <!-- 12-15a: 목록 화면 새 모양(모바일) — style.css 뒤에 실어 덮어쓴다 -->
+  <link rel="stylesheet" href="koaus-v2.css?v=1218a" />   <!-- 12-15a: 목록 화면 새 모양(모바일 · 12-18a 컴퓨터 화면) — style.css 뒤에 실어 덮어쓴다 -->
   <style>
     /* 11-28a: 사진 없는 글의 카드(.no-thumb) — 그림 칸이 없으니 높이는 글자만큼만(style.css 의 min-height:96px 는 80px 그림 칸에 맞춘 값이다).
        이 화면에 바로 적는 까닭: style.css 는 한 시간 캐시라, 새 화면과 예전 style.css 가 섞이면 빈 칸이 남은 높은 카드가 된다 */
@@ -95,7 +95,7 @@
   <script src="koaus-area-draw.js?v=1217a" defer></script>   <!-- 12-16e(Boss 12-16 시안): 지도에서 손가락으로 구역 그려 찾기 — [그리기] · [다시 그리기]. 화면과 짝이라 주소에 v(koaus-area.js 와 같은 값) -->
   <script src="koaus-post-ticket.js" defer></script>   <!-- 11-26c: 글 등록 표 — 11-27a: 게시판마다 하루(시드니 시각) 4건 · 세 게시판 모두(규칙과 짝) -->
   <script src="koaus-state-pick.js?v=1214a" defer></script>
-  <script src="koaus-v2.js?v=1215b" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
+  <script src="koaus-v2.js?v=1218a" defer></script>   <!-- 12-15a: 새 모양의 작은 손질(글 수를 제목 옆으로) -->   <!-- 11-08: 상단바·지도 헤더 주(State) 드롭다운 -->
   <script src="koaus-people-deck.js" defer></script>   <!-- 11-08: 구하는 사람 카드 넘겨 보기(공용) -->
   <script type="module" src="koaus-job-profile.js?v=1217a"></script>   <!-- 11-04 ②: 일 구해요 프로필 + 사장님용 근처 목록 -->
 </head>
@@ -2797,6 +2797,7 @@
   <script type="module" src="koaus-pinned.js"></script>
 
   <script src="hero-banner.js" defer></script>
+  <script src="koaus-hero-stats.js?v=1218a" defer></script>   <!-- 12-18a: 배너를 본 수 · 누른 수(숫자만 서버로 보낸다 — 누가 봤는지는 보내지 않는다) -->
   <script src="koaus-map-header.js?v=1217e" defer></script>
   <script src="koaus-tabbar.js?v=1128b" defer></script>
   <script src="koaus-menu.js" defer></script>

@@ -1,7 +1,7 @@
 /* ══════════════════════════════════════════════════════════════════
-   KoAus · 새 모양(v2)의 작은 손질 — 쉐어 · 렌트 · 구인 목록, 모바일만 (12-15a). 모양은 koaus-v2.css.
-   ─ 하는 일(①② 12-15a · ③④ 12-15b — ③④는 아래 함수 앞의 설명):
-     ① 글 수("총 N건", #boardCount)를 모바일에서는 게시판 제목 옆으로 옮긴다(컴퓨터 화면으로 넓어지면 제자리로).
+   KoAus · 새 모양(v2)의 작은 손질 — 쉐어 · 렌트 · 구인 목록 (12-15a 모바일 · 12-18a 컴퓨터 화면). 모양은 koaus-v2.css.
+   ─ 하는 일(①② 12-15a · ③④ 12-15b · ⑤ 12-18a — ③④⑤는 아래 함수 앞의 설명):
+     ① 글 수("총 N건", #boardCount)를 게시판 제목 옆으로 옮긴다(12-18a 부터 컴퓨터 화면에서도).
         같은 요소를 옮길 뿐이라 화면 스크립트가 id 로 글자를 고치는 것은 그대로 된다.
      ② 검색 칸에 자판의 '검색' 단추가 나오게 한다(enterkeyhint) — 모바일에서는 [검색] 단추를 감췄다(Enter 로 찾는 것은 전부터 됐다).
    ─ 이 파일이 실리지 않아도 화면은 그대로 쓸 수 있다(글 수가 보기 전환 아래 줄에 남는다).
@@ -15,8 +15,7 @@
     try {
       var c = document.getElementById('boardCount'), t = document.getElementById('boardTitle') || document.querySelector('.page-header .page-title'), home = document.querySelector('.accom-controls');
       if (!c || !t || !t.parentNode || !home) return;
-      if (mq && mq.matches) { if (c.previousElementSibling !== t) t.parentNode.insertBefore(c, t.nextSibling); }
-      else if (c.parentNode !== home) { var vt = document.getElementById('viewToggle'); home.insertBefore(c, (vt && vt.parentNode === home) ? vt.nextSibling : home.firstChild); }
+      if (c.previousElementSibling !== t) t.parentNode.insertBefore(c, t.nextSibling);   // 12-18a: 컴퓨터 화면에서도 제목 옆(전에는 모바일만 — 넓어지면 보기 전환 옆으로 되돌렸다)
     } catch (_) {}
   }
   function hint() { try { var i = document.querySelector('.koaus-search-bar .koaus-search-input'); if (i && !i.getAttribute('enterkeyhint')) i.setAttribute('enterkeyhint', 'search'); } catch (_) {} }
@@ -63,8 +62,31 @@
       }
     } catch (_) {}
   }
-  function run() { place(); hint(); chips(); detailTitle(); setTimeout(hint, 600); }
+  // ⑤ (12-18a) 컴퓨터 화면의 배너 배치(사용자 12-15 "1.9배"): 배너가 떠 있는지(html.kv2-hero) · 글 올리는 단추가 보이는지(html.kv2-acts)를 표시해 둔다.
+  //    koaus-v2.css 가 1100px 이상에서 이 표시를 보고 배너를 제목 묶음 오른쪽에 둔다 — 방문자: 왼쪽에 공지 · 제목 · 검색 · 단추 /
+  //    글 올리는 사람: 공지를 배너 아래로, 왼쪽에 제목 · 검색 · 단추 · 안내 줄. 표시가 없으면(배너 없음) 한 줄씩 가로로 쌓인다.
+  var flagT = 0;
+  function flags() {
+    try {
+      var de = document.documentElement, h = document.querySelector('.page-container > .koaus-hero'), bar = document.querySelector('.accom-controls .accom-ctrl-actions'), acts = false;
+      if (bar) { for (var i = 0; i < bar.children.length; i++) { var b = bar.children[i]; if (b.id === 'filterModalBtn' || b.hidden) continue; if (b.style.display === 'none') continue; var cs = window.getComputedStyle(b); if (cs && cs.display !== 'none') { acts = true; break; } } }
+      var hero = !!(h && !h.hasAttribute('hidden'));
+      if (de.classList.contains('kv2-hero') !== hero) de.classList.toggle('kv2-hero', hero);
+      if (de.classList.contains('kv2-acts') !== acts) de.classList.toggle('kv2-acts', acts);
+    } catch (_) {}
+  }
+  function flagsSoon() { if (flagT) return; flagT = setTimeout(function () { flagT = 0; flags(); }, 0); }
+  function watchFlags() {
+    try {
+      var h = document.querySelector('.page-container > .koaus-hero'), bar = document.querySelector('.accom-controls .accom-ctrl-actions');
+      if (h) new MutationObserver(flagsSoon).observe(h, { attributes: true, attributeFilter: ['hidden'] });
+      if (bar) new MutationObserver(flagsSoon).observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
+      document.addEventListener('koaus:roles-changed', flagsSoon);
+    } catch (_) {}
+    flags();
+  }
+  function run() { place(); hint(); chips(); detailTitle(); watchFlags(); setTimeout(hint, 600); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
   try { if (mq) { if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place); } } catch (_) {}
-  window.koausV2 = { place: place, syncChips: syncChips };
+  window.koausV2 = { place: place, syncChips: syncChips, flags: flags };
 })();
