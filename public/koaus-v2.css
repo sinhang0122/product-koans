@@ -17,6 +17,7 @@
 :root[data-theme="dark"]{--kv2-bg:#000000;--kv2-fill:#26282c;--kv2-fill2:#1f2124;--kv2-line:#2e3035;--kv2-sub:#a3a7ae;--kv2-ink:#f4f4f5;--kv2-on:#111111;}
 
 /* 12-15b: koaus-v2.js 가 만들어 두는 것 — 컴퓨터 화면에서는 보이지 않는다(아래 모바일 묶음에서만 켠다) */
+.koaus-seeker-entry[hidden]{display:none !important;}   /* 12-18b: 구인 화면의 사장님 줄을 감출 때 */
 .kv2-chips,.kv2-detail-title{display:none;}   /* 아래 두 묶음(모바일 · 컴퓨터 화면)에서 켠다 */
 
 @media (max-width:768px){

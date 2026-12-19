@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://www.google.com" />
   <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="koaus-v2.css?v=1218a" />   <!-- 12-15a: 목록 화면 새 모양(모바일 · 12-18a 컴퓨터 화면) — style.css 뒤에 실어 덮어쓴다 -->
+  <link rel="stylesheet" href="koaus-v2.css?v=1218b" />   <!-- 12-15a: 목록 화면 새 모양(모바일 · 12-18a 컴퓨터 화면) — style.css 뒤에 실어 덮어쓴다 -->
   <script src="koaus-living.js?v=1217e"></script>   <!-- 12-17e: 리빙 통합(쉐어 + 렌트, 모바일만) — 종류 줄 · 렌트 남색 · 글쓰기의 종류 고르기. 첫 그림 전에 실려야 해서 defer 를 쓰지 않는다 -->
   <style>
     /* InfoWindow 기본 닫기 헤더 숨김 — 자체 .iw-close ✕가 대신함 (세로 압축) */
@@ -702,7 +702,7 @@
           <div class="write-field">
             <span class="write-label">옵션 Options</span>
             <div class="toggle-group">
-              <label class="toggle-pill"><input type="checkbox" id="wParking"> 🅿 주차 가능</label>
+              <label class="toggle-pill"><input type="checkbox" id="wParking"> 주차 가능</label>
               <label class="toggle-pill"><input type="checkbox" id="wPet"> 반려동물 가능</label>
               <label class="toggle-pill"><input type="checkbox" id="wKids"> 아이 있는 집</label>
               <label class="toggle-pill"><input type="checkbox" id="wAirCon"> 에어컨 있음</label>
@@ -1732,7 +1732,7 @@
       else if (p.bathroom === 'shared') tags.push('공용욕실 (Shared)');
       if (p.availableDate) tags.push('입주 ' + p.availableDate);
       if (p.minStay && MINSTAY_LABELS[p.minStay]) tags.push('미니멈 ' + MINSTAY_LABELS[p.minStay]);
-      if (p.parking)     tags.push('🅿 주차 가능');
+      if (p.parking)     tags.push('주차 가능');
       if (p.petFriendly) tags.push('반려동물 가능');
       if (p.kidsInHouse) tags.push('아이 있는 집');
       if (p.airCon)      tags.push('에어컨');
@@ -2083,7 +2083,7 @@
       const summary = [];
       if (p.bedrooms)  summary.push(`${p.bedrooms}`);
       if (p.bathrooms) summary.push(`${p.bathrooms}`);
-      if (p.carSpaces) summary.push(`🅿 ${p.carSpaces}`);
+      if (p.carSpaces) summary.push(`주차 ${p.carSpaces}`);
       if (p.propType) summary.push(`${propTypeLabel(p.propType)}`);
       (Array.isArray(p.types) ? p.types : []).forEach(t => { if (typeof TYPE_LABELS === 'object' && TYPE_LABELS && TYPE_LABELS[t]) summary.push('' + (TYPE_LABELS[t].ko || t)); });
       if (p.availableDate) summary.push('입주 ' + p.availableDate);

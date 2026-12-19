@@ -115,6 +115,25 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
         }
       }
     } catch (_) {}
+    // 12-18b(사용자 12-15 · 12-19 "구인구직도 똑같은 로직 … 사람 구하는 쪽에서 프로필 볼 수 있게 칸도"): 구인 화면에서 사람 구하는 쪽(사장님)에게
+    //   쉐어의 집주인 줄과 같은 칸을 둔다 — 누르면 [워커 구하기]와 같은 화면(일 구하는 분들의 프로필). 보기 전환 줄(.accom-controls) 바로 아래.
+    //   일 구하는 쪽 · 로그인 전에는 이 줄이 없다(만들어 둔 줄은 감춘다).
+    try {
+      if (pageApp() === 'job') {
+        const boss = !!(me && loadedFor === me.uid && has(roles, 'job', 'employer'));
+        let row = document.querySelector('[data-job-entry]');
+        if (boss && !row) {
+          const home = document.querySelector('.accom-controls');
+          if (home && home.parentNode) {
+            row = document.createElement('a'); row.className = 'koaus-seeker-entry'; row.setAttribute('data-job-entry', '1'); row.href = 'jobs.html';
+            row.innerHTML = '<span class="kse-text"><strong>사람을 구하십니까?</strong> 이 근처에서 일을 구하는 분들의 프로필 카드를 보고 먼저 채팅할 수 있습니다.</span><span class="kse-cta">구하는 사람 보기 ›</span>';
+            row.addEventListener('click', e => { e.preventDefault(); if (window.koausJobProfile && window.koausJobProfile.openPage) window.koausJobProfile.openPage(); else notice('일 구하는 분들의 프로필을 불러오지 못했습니다. 페이지를 새로고침해 주십시오.'); });
+            home.parentNode.insertBefore(row, home.nextSibling);
+          }
+        }
+        if (row) row.hidden = !boss;
+      }
+    } catch (_) {}
   }
   async function load(force) {
     if (!me || !db) { roles = null; loadedFor = null; return null; }
